@@ -1,13 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:best-practices",
-    "security:openssf-scorecard",
-    "helpers:pinGitHubActionDigestsToSemver",
-    ":configMigration",
-    ":dependencyDashboard",
-    ":semanticCommits",
-    ":separatePatchReleases"
+    "config:recommended",
+    "group:allNonMajor",
+    "helpers:pinGitHubActionDigestsToSemver"
   ],
   "enabledManagers": [
     "github-actions",
@@ -16,27 +12,6 @@
     "npm",
     "gomod"
   ],
-  "timezone": "Europe/Istanbul",
-  "schedule": [
-    "before 8am every weekday"
-  ],
-  "minimumReleaseAge": "7 days",
-  "dependencyDashboard": {
-    "title": "Dependency Dashboard",
-    "labels": ["dependencies", "dependency-lifecycle"]
-  },
-  "labels": [
-    "dependencies",
-    "dependency-lifecycle"
-  ],
-  "rangeStrategy": "auto",
-  "pinDigests": true,
-  "rebaseWhen": "conflicted",
-  "prCreation": "immediate",
-  "internalChecksFilter": "strict",
-  "prHourlyLimit": 2,
-  "prConcurrentLimit": 5,
-  "branchConcurrentLimit": 6,
   "ignorePaths": [
     "requirements/python/**",
     "**/node_modules/**",
@@ -45,200 +20,75 @@
     "**/dist/**",
     "artifacts/**"
   ],
+  "timezone": "Europe/Istanbul",
+  "schedule": [
+    "* 3-6 * * 1"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "prCreation": "immediate",
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 2,
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": [
-      "before 6am on monday"
-    ],
-    "automerge": false,
-    "addLabels": [
-      "manual-review"
+      "* 3-6 1 * *"
     ]
   },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": [
+      "dependencies",
+      "security"
+    ],
+    "schedule": [
+      "at any time"
+    ],
+    "minimumReleaseAge": null,
+    "prCreation": "immediate"
+  },
+  "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
-      "description": "Route GitHub Actions changes to CI; only reviewed patch updates can use the Mergify queue.",
-      "matchManagers": [
-        "github-actions"
+      "description": "Keep every Go module's go directive on one version",
+      "matchDepNames": [
+        "go"
       ],
-      "automerge": false,
-      "addLabels": [
-        "area/ci"
-      ]
+      "groupName": "Go toolchain",
+      "groupSlug": "go-toolchain"
     },
     {
-      "description": "Require manual review for GitHub Actions outside the trusted patch allowlist.",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchPackageNames": [
-        "!actions/upload-artifact",
-        "!actions/download-artifact",
-        "!github/codeql-action",
-        "!SonarSource/sonarqube-scan-action"
-      ],
-      "automerge": false,
-      "addLabels": [
-        "manual-review"
-      ]
-    },
-    {
-      "description": "Keep major/minor/digest/pin and other non-patch changes to trusted actions under manual review.",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchPackageNames": [
-        "actions/upload-artifact",
-        "actions/download-artifact",
-        "github/codeql-action",
-        "SonarSource/sonarqube-scan-action"
-      ],
-      "matchUpdateTypes": [
-        "major",
-        "minor",
-        "digest",
-        "pin",
-        "bump",
-        "replacement",
-        "rollback"
-      ],
-      "automerge": false,
-      "addLabels": [
-        "manual-review"
-      ]
-    },
-    {
-      "description": "Queue patch releases of selected trusted GitHub Actions after seven-day stability and required checks.",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchPackageNames": [
-        "actions/upload-artifact",
-        "actions/download-artifact",
-        "github/codeql-action",
-        "SonarSource/sonarqube-scan-action"
-      ],
-      "matchUpdateTypes": [
-        "patch"
-      ],
-      "automerge": false,
-      "addLabels": [
-        "automerge"
-      ]
-    },
-    {
-      "description": "Route Python package metadata updates.",
-      "matchManagers": [
-        "pep621"
-      ],
-      "addLabels": [
-        "area/python"
-      ]
-    },
-    {
-      "description": "Route Rust dependency updates.",
-      "matchManagers": [
-        "cargo"
-      ],
-      "addLabels": [
-        "area/rust"
-      ]
-    },
-    {
-      "description": "Route Node.js dependency updates.",
-      "matchManagers": [
-        "npm"
-      ],
-      "addLabels": [
-        "area/node"
-      ]
-    },
-    {
-      "description": "Route Go dependency updates.",
-      "matchManagers": [
-        "gomod"
-      ],
-      "addLabels": [
-        "area/go"
-      ]
-    },
-    {
-      "description": "Require Dependency Dashboard approval for breaking upgrades.",
+      "description": "Major updates come once a month, after two weeks on the registry, one PR each; they merge when CI passes",
       "matchUpdateTypes": [
         "major"
       ],
-      "dependencyDashboardApproval": true,
-      "automerge": false,
-      "addLabels": [
-        "breaking-change",
-        "manual-review"
-      ]
+      "schedule": [
+        "* 3-6 1 * *"
+      ],
+      "minimumReleaseAge": "14 days"
     },
     {
-      "description": "Keep compiler and Python build-backend changes under manual review.",
-      "matchPackageNames": [
-        "typescript",
-        "setuptools"
-      ],
-      "automerge": false,
-      "addLabels": [
-        "manual-review"
-      ]
-    },
-    {
-      "description": "Opt low-risk Node development updates into Mergify after all required checks pass.",
-      "matchManagers": [
-        "npm"
-      ],
-      "matchDepTypes": [
-        "devDependencies"
+      "description": "Node.js and pnpm majors are planned upgrades, not automatic ones",
+      "matchDepNames": [
+        "node",
+        "pnpm"
       ],
       "matchUpdateTypes": [
-        "minor",
-        "patch"
+        "major"
       ],
-      "automerge": false,
-      "addLabels": [
-        "automerge"
-      ],
-      "matchPackageNames": [
-        "!typescript"
-      ],
-      "matchCurrentVersion": "!/^0/"
-    },
-    {
-      "description": "Label stable, non-major runtime dependency updates for Mergify after required CI checks.",
-      "matchManagers": [
-        "npm",
-        "cargo",
-        "gomod",
-        "pep621"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "matchCurrentVersion": "!/^0/",
-      "matchPackageNames": [
-        "!typescript",
-        "!setuptools"
-      ],
-      "automerge": false,
-      "addLabels": [
-        "automerge"
-      ]
+      "enabled": false
     }
-  ],
-  "vulnerabilityAlerts": {
-    "enabled": true,
-    "prCreation": "immediate",
-    "dependencyDashboardApproval": false,
-    "minimumReleaseAge": null,
-    "labels": [
-      "dependencies",
-      "area/security",
-      "manual-review"
-    ]
-  },
-  "osvVulnerabilityAlerts": true
+  ]
 }

@@ -47,40 +47,22 @@ metadata or audit file.
 ## Renovate maintenance policy
 
 `renovate.json` is the single version-update bot configuration. It scans GitHub
-Actions, Python package metadata, Rust, Node.js, and Go on a weekday morning schedule in
-the `Europe/Istanbul` timezone. Newly released versions wait seven days before
-normal update PRs. After that release-age check passes, Renovate creates
-the PR immediately so that pull-request CI can run; waiting for branch-level
-status checks would stall on bare Renovate branches. Major updates require
-explicit Dependency Dashboard approval,
-and breaking, pre-1.0 minor, compiler, and build-backend changes remain manual.
-GitHub Actions are normally reviewed manually. Only patch updates to the
-reviewed `actions/upload-artifact`, `actions/download-artifact`,
-`github/codeql-action`, and `SonarSource/sonarqube-scan-action` Actions are
-eligible for the `automerge` label. Their major/minor/digest/pin/replacement
-changes still require manual review; other Actions are not opted in. The
-weekly lockfile refresh remains manual because it can update multiple transitive
-packages without a direct semver risk boundary. Each update retains an immutable action SHA, a matching semver
-annotation, and the existing security/package tests. Renovate applies the seven-day
-release-age condition before opening normal update PRs. Its per-commit
-`renovate/stability-days` status is **not** a Mergify check requirement:
-updating a PR branch against a newer `main` produces a new commit that does
-not inherit Renovate's earlier status. Mergify still requires the authentic
-Renovate author, opt-in label, no manual-review label and all protected CI
-checks on the exact current PR head.
+Actions, Python package metadata, Rust, Node.js, and Go every Monday between
+03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released versions wait
+seven days before an update PR opens, and Renovate creates the PR immediately
+after that so pull-request CI can run.
 
-Stable (1.0+) non-major updates in Node, Rust, Go, and Python package metadata,
-plus stable (1.0+) Node development patch/minor updates, receive the `automerge` label.
-Updates to TypeScript or setuptools are never opted in, and security advisory
-PRs require manual review even when created immediately.
-Mergify may squash-merge eligible PRs only when the author is `renovate[bot]`, the
-`manual-review` label is absent, the PR is not a draft, and every required CI,
-dependency-review, and CodeQL check succeeds. Merge Protections apply the
-additional low-risk update rule **only** to PRs carrying `automerge`; manually
-reviewed security-sensitive action updates do not get a misleading protection
-failure merely for requiring human maintainer evaluation. GitHub's required
-checks remain mandatory for every PR. GitHub rulesets remain the final
-merge authority.
+All non-major updates arrive together in one weekly PR, and the `go` directives
+of every Go module move together. Major updates open once a month, one PR each,
+after fourteen days on the registry. Node.js and pnpm majors are not opened
+automatically because they are planned runtime upgrades. The lockfile refresh
+runs monthly, and security advisory PRs open at any time.
+
+Renovate enables GitHub auto-merge on its PRs. GitHub merges a PR only when the
+required `Tests`, `Dependency Audit`, `dependency-review`, and CodeQL checks pass
+on a head that is up to date with `main`, so a failing update stays open for
+review. Each action update keeps an immutable action SHA and a matching semver
+annotation. GitHub rulesets remain the final merge authority.
 
 GitHub Dependabot alerts and security graph features remain enabled, but
 `.github/dependabot.yml` is intentionally absent so Dependabot version updates do
