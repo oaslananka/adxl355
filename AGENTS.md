@@ -70,7 +70,7 @@ When shared behavior changes, update the canonical vectors/tests and every affec
 
 ### Python
 
-- Python 3.10+ with type hints, Ruff, and strict mypy.
+- Python 3.11+ with type hints, Ruff, and strict mypy.
 - Preserve typed error/progress behavior for bounded FIFO and GPIO-reference flows.
 - Linux SPI/I2C/GPIO helpers remain adapters/reference flows, not a portable-core dependency.
 - Keep timeouts, cleanup, and resource ownership explicit.

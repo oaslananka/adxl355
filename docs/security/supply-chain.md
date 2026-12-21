@@ -71,8 +71,9 @@ CodeQL, dependency review, package-content, and compatibility checks as any othe
 contribution.
 
 Compatibility caps must be narrow and documented. The Python package requires
-Python 3.10 or later so its build backend can use patched `setuptools>=83` rather
-than retaining a vulnerable backend for Python 3.9 compatibility. Dependency
+Python 3.11 or later: Python 3.10 reached end of life in October 2026, and the
+build backend uses patched `setuptools>=83` rather than retaining a vulnerable
+backend for older interpreters. Dependency
 updates must not be capped below a security fix without a dated, reviewed
 exception.
 

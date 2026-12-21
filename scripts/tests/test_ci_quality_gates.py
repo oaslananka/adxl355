@@ -81,7 +81,7 @@ class CiQualityGateTests(unittest.TestCase):
         commands = self.commands(python_job)
         self.assertEqual(
             python_job["strategy"]["matrix"]["python-version"],
-            ["3.10", "3.11", "3.12"],
+            ["3.11", "3.12", "3.13", "3.14"],
         )
         self.assertIn("requirements/python/ci-test.txt", commands)
         self.assertIn("requirements/python/ci-quality.txt", commands)

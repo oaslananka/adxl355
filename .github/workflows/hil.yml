@@ -106,9 +106,9 @@ jobs:
           python3 - <<'PY'
           import sys
 
-          if sys.version_info < (3, 10):
+          if sys.version_info < (3, 11):
               raise SystemExit(
-                  f"Python 3.10 or newer is required; found {sys.version.split()[0]}"
+                  f"Python 3.11 or newer is required; found {sys.version.split()[0]}"
               )
           PY
           python3 -m venv "$RUNNER_TEMP/adxl355-hil-venv"
