@@ -143,7 +143,7 @@ class SonarIntegrationTests(unittest.TestCase):
             properties["sonar.python.coverage.reportPaths"],
             "sonar-build/python-coverage.xml",
         )
-        self.assertEqual(properties["sonar.python.version"], "3.10,3.11,3.12")
+        self.assertEqual(properties["sonar.python.version"], "3.11,3.12,3.13,3.14")
         self.assertEqual(
             properties["sonar.rust.cargo.manifestPaths"], "rust/Cargo.toml"
         )

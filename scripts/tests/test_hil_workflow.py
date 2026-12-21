@@ -62,7 +62,7 @@ class HilWorkflowTests(unittest.TestCase):
 
         self.assertNotIn("actions/setup-python@", text)
         self.assertIn("python3 --version", text)
-        self.assertIn("sys.version_info < (3, 10)", text)
+        self.assertIn("sys.version_info < (3, 11)", text)
         self.assertIn('python3 -m venv "$RUNNER_TEMP/adxl355-hil-venv"', text)
         self.assertIn('"$RUNNER_TEMP/adxl355-hil-venv/bin" >> "$GITHUB_PATH"', text)
         self.assertIn("requirements/python/hil-build.txt", text)

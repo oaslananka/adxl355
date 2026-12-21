@@ -46,8 +46,8 @@ class SupplyChainTests(unittest.TestCase):
     def test_python_build_backend_uses_patched_setuptools_floor(self) -> None:
         pyproject = (REPO_ROOT / "python/pyproject.toml").read_text(encoding="utf-8")
         self.assertIn('requires = ["setuptools==84.2.1"]', pyproject)
-        self.assertIn('requires-python = ">=3.10"', pyproject)
-        self.assertIn('python_version = "3.10"', pyproject)
+        self.assertIn('requires-python = ">=3.11"', pyproject)
+        self.assertIn('python_version = "3.11"', pyproject)
 
     def test_python_tool_hash_lock_policy_is_documented(self) -> None:
         policy = " ".join(SUPPLY_CHAIN_DOC.read_text(encoding="utf-8").split())

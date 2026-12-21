@@ -261,7 +261,7 @@ class PublicDocumentationTests(unittest.TestCase):
 
     def test_support_policy_matches_package_metadata_and_ci(self) -> None:
         contributing = CONTRIBUTING.read_text()
-        self.assertIn("Python >= 3.10", contributing)
+        self.assertIn("Python >= 3.11", contributing)
         self.assertNotIn("Python >= 3.9", contributing)
         self.assertIn("Node.js 22 or >= 24", contributing)
         self.assertIn("CI covers 22, 24, and 26", contributing)
