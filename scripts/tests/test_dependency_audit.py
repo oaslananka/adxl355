@@ -106,9 +106,9 @@ class DependencyAuditTests(unittest.TestCase):
         self.assertIn("go mod verify", commands)
         self.assertIn("go build -mod=readonly", commands)
         self.assertIn('runner.temp }}/govulncheck" ./...', commands)
-        self.assertIn("golang.org/x/vuln v1.9.0", GOVULNCHECK_MOD.read_text())
+        self.assertIn("golang.org/x/vuln v1.11.0", GOVULNCHECK_MOD.read_text())
         self.assertTrue(GOVULNCHECK_SUM.is_file())
-        self.assertIn("golang.org/x/vuln v1.9.0", GOVULNCHECK_SUM.read_text())
+        self.assertIn("golang.org/x/vuln v1.11.0", GOVULNCHECK_SUM.read_text())
         setup_go = next(
             step
             for step in go_job["steps"]
@@ -142,7 +142,7 @@ class DependencyAuditTests(unittest.TestCase):
         self.assertFalse(GO_OSV_CONFIG.exists())
         go_mod = (REPO_ROOT / "go" / "go.mod").read_text(encoding="utf-8")
         self.assertIn("go 1.26.0", go_mod)
-        self.assertIn("golang.org/x/sys v0.49.0", go_mod)
+        self.assertIn("golang.org/x/sys v0.51.0", go_mod)
         for workflow in (
             "ci.yml",
             "codeql.yml",
