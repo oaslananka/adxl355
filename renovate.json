@@ -89,6 +89,19 @@
         "major"
       ],
       "enabled": false
+    },
+    {
+      "description": "Keep workflow Python versions manual until Codecov, hash-locked requirements, and workflow tests support newer releases",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "python"
+      ],
+      "matchDepTypes": [
+        "uses-with"
+      ],
+      "enabled": false
     }
   ]
 }
