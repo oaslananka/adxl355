@@ -53,6 +53,14 @@ class DependencyAutomationTests(unittest.TestCase):
         self.assertFalse(runtime["enabled"])
         go = next(rule for rule in rules if rule.get("matchDepNames") == ["go"])
         self.assertEqual(go["groupSlug"], "go-toolchain")
+        workflow_python = next(
+            rule
+            for rule in rules
+            if rule.get("matchManagers") == ["github-actions"]
+            and rule.get("matchDepNames") == ["python"]
+        )
+        self.assertEqual(workflow_python["matchDepTypes"], ["uses-with"])
+        self.assertFalse(workflow_python["enabled"])
 
     def test_crates_io_auth_action_uses_a_resolvable_semver_comment(self) -> None:
         workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
