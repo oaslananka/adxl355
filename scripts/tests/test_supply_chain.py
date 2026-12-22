@@ -133,10 +133,10 @@ class SupplyChainTests(unittest.TestCase):
                 "3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"
             ),
             "actions/setup-node": (
-                "949feb2413d6458794dcd2491c4babbbce0c15c1", "v7.1.0"
+                "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "v7.2.0"
             ),
             "actions/setup-go": (
-                "b7ad1dad31e06c5925ef5d2fc7ad053ef454303e", "v7.0.0"
+                "d8cbb8045d7f43706b9177cceb36c1f91a6644d5", "v7.1.0"
             ),
         }
         patch_compatible = {
@@ -309,7 +309,7 @@ class SupplyChainTests(unittest.TestCase):
         )
         self.assertEqual(
             scorecard["uses"],
-            "ossf/scorecard-action@fa7117db83c52d787ae5a89f350999701505d78e",
+            "ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5",
         )
         self.assertEqual(scorecard["with"]["results_format"], "sarif")
         self.assertTrue(scorecard["with"]["publish_results"])
