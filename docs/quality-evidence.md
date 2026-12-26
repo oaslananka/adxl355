@@ -66,7 +66,7 @@ and permitted hardware-specific exclusions grounded in real evidence.
 
 ### Reproduce the measurements locally
 
-Run from a working tree with supported toolchains (Go >=1.25, CMake/GCC,
+Run from a working tree with supported toolchains (Go at the version declared in `go/go.mod`, CMake/GCC,
 Python, Node.js 22/24/26, and a free isolated `uvx` environment):
 
 ```bash

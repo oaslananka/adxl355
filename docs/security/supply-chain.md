@@ -8,7 +8,7 @@ multiple local scanners that enforce the same policy with duplicate findings.
 
 | Category | Primary control | Enforcement |
 |---|---|---|
-| Dependency updates | Renovate | Weekly, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; seven-day minimum release age; major upgrades are scheduled monthly and auto-merged only when required checks pass (see `renovate.json` for schedule and rules) |
+| Dependency updates | Renovate | Weekly, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; minimum release age before PRs open (seven days for non-major updates, fourteen days for majors); major upgrades are scheduled monthly and auto-merged only when required checks pass (see `renovate.json` for schedule and rules) |
 | Changed dependencies in pull requests | GitHub Dependency Review | A newly introduced dependency finding at moderate or higher severity blocks the PR (`fail-on-severity` in `.github/workflows/dependency-review.yml` is the configured threshold) |
 | Static application security testing | CodeQL | Required analysis for C/C++, Python, JavaScript/TypeScript, and Go on pull requests, `main`, and a weekly schedule |
 | Secret prevention | GitHub secret scanning and push protection | Repository setting; secrets are blocked before push where GitHub can identify them |
@@ -49,12 +49,13 @@ metadata or audit file.
 `renovate.json` is the single version-update bot configuration. It scans GitHub
 Actions, Python package metadata, the hash-locked Python tooling under
 `requirements/python/`, Rust, Node.js, and Go every Monday between
-03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released versions wait
-seven days before an update PR opens, and Renovate creates the PR immediately
-after that so pull-request CI can run. The concurrent and hourly PR limits leave
-room beyond a few failing PRs, so red updates cannot push the rest of the queue,
-including the weekly group and lock file maintenance, back onto the Dependency
-Dashboard as rate-limited.
+03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released non-major
+versions wait seven days before an update PR opens; major updates wait fourteen
+days (see `minimumReleaseAge` in `renovate.json`). Renovate creates the PR
+immediately after that wait so pull-request CI can run. The concurrent and
+hourly PR limits leave room beyond a few failing PRs, so red updates cannot push
+the rest of the queue, including the weekly group and lock file maintenance,
+back onto the Dependency Dashboard as rate-limited.
 
 All non-major updates arrive together in one weekly PR, and the `go` directives
 of every Go module move together. Major updates open once a month, one PR each,
@@ -175,9 +176,10 @@ and full CI. A local `renovate --platform=local` debug run confirms that the
 indirect lock entries are disabled while direct pins are proposed and that the
 pip-compile refresh branch is registered for `lockFileMaintenance`.
 
-The seven-day waiting policy is enforced by Renovate's `minimumReleaseAge`, with
-`vulnerabilityAlerts.minimumReleaseAge: null` so security fixes can open a pull
-request immediately. `uv pip compile --exclude-newer` was evaluated as a
+The release-age waiting policy is enforced by Renovate's `minimumReleaseAge`
+(seven days for non-major updates, fourteen days for majors; see `renovate.json`),
+with `vulnerabilityAlerts.minimumReleaseAge: null` so security fixes can open a
+pull request immediately. `uv pip compile --exclude-newer` was evaluated as a
 resolver-level waiting mechanism and deliberately not added: uv does accept a
 relative age, but it filters every candidate inside resolution and has no
 security-advisory bypass, so a security-fixed release would be unavailable until
@@ -213,7 +215,7 @@ credential is used.
 Every external `uses:` reference is pinned to a **full commit SHA**. A version
 comment beside the SHA records the reviewed upstream release.
 
-Dependabot groups GitHub Actions updates. When reviewing an action update:
+Renovate manages GitHub Actions updates (see `renovate.json`, which also pins action digests to semver comments). When reviewing an action update:
 
 1. confirm the commit belongs to the expected upstream release tag;
 2. read release notes and breaking changes;
@@ -295,7 +297,7 @@ The default registry authentication model is **trusted publishing** with no long
 
 Registry publishing is disabled unless the repository variable
 `REGISTRY_PUBLISHING_ENABLED` equals `true`. When enabled, each registry job runs
-after aggregate scanning, on `ubuntu-24.04`, through the protected `release`
+after aggregate scanning, on the GitHub-hosted runner configured in `.github/workflows/release.yml`, through the protected `release`
 environment, with only `contents: read` and `id-token: write`. The workflow does
 not reference a PyPI, npm, or Cargo token secret.
 
