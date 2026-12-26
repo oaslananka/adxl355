@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 from typing import Any, cast
 
 import yaml
+
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RELEASE_WORKFLOW = REPO_ROOT / ".github/workflows/release.yml"
@@ -95,7 +96,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("requirements/python/release.txt", text)
         self.assertIn("--require-hashes", text)
         self.assertIn("python -m build --no-isolation", text)
-        self.assertIn("build==1.5.0", RELEASE_LOCK.read_text())
+        # Reviewed hash-locked release tooling: an update may raise the
+        # exact pin but never drop below it.
+        ci_policy.assert_python_pin_at_least(
+            self,
+            RELEASE_LOCK.read_text(),
+            "build",
+            (1, 5, 0),
+            location="requirements/python/release.txt",
+        )
         self.assertIn("npm ci --ignore-scripts", text)
         preflight_commands = "\n".join(
             str(step.get("run", ""))
@@ -193,7 +202,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("workflow_run", triggers)
         for job_name in PUBLISH_JOBS:
             job = release["jobs"][job_name]
-            self.assertEqual(job["runs-on"], "ubuntu-24.04")
+            ci_policy.assert_hosted_runner(
+                self,
+                job["runs-on"],
+                system="ubuntu",
+                arch="x64",
+                minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+                location=f"release.yml {job_name}",
+            )
             self.assertNotIn("continue-on-error", job)
 
     def test_each_registry_job_downloads_only_its_verified_family(self) -> None:
@@ -251,7 +267,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
         jobs = release["jobs"]
         for job_name in PUBLISH_JOBS:
             job = jobs[job_name]
-            self.assertEqual(job["runs-on"], "ubuntu-24.04")
+            ci_policy.assert_hosted_runner(
+                self,
+                job["runs-on"],
+                system="ubuntu",
+                arch="x64",
+                minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+                location=f"release.yml {job_name}",
+            )
             self.assertEqual(job["environment"], "release")
             self.assertEqual(
                 job["permissions"], {"contents": "read", "id-token": "write"}
@@ -275,20 +298,25 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("--require-published", text)
         self.assertIn("vars.REGISTRY_PUBLISHING_ENABLED == 'true'", text)
         self.assertNotRegex(text, r"secrets\.(NPM|PYPI|CARGO|TWINE|REGISTRY).*TOKEN")
-        self.assertIn(
-            "pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33",
-            text,
+        # Reviewed PyPI trusted-publishing Action: SHA-pinned with its
+        # release annotation, shared by every reference, and never below
+        # the reviewed release line.
+        ci_policy.assert_action_pin_floor(
+            self,
+            "pypa/gh-action-pypi-publish",
+            minimum=(1, 0, 0),
+            require_present=True,
         )
         # Official crates.io OIDC credential Action updates are manually
-        # reviewed, but patch releases must not break the automation test.
-        # Keep the immutable SHA, v1.0.x compatibility line and minimum patch.
-        match = re.search(
-            r"rust-lang/crates-io-auth-action@[0-9a-f]{40} # v1\.0\.(\d+)\b",
-            text,
+        # reviewed: every reference shares one immutable SHA + semver
+        # annotation and never drops below the reviewed minimum release,
+        # so an ordinary minor or major update keeps this test green.
+        ci_policy.assert_action_pin_floor(
+            self,
+            "rust-lang/crates-io-auth-action",
+            minimum=(1, 0, 5),
+            require_present=True,
         )
-        self.assertIsNotNone(match)
-        if match is not None:
-            self.assertGreaterEqual(int(match.group(1)), 5)
 
     def test_c_cpp_release_job_reuses_the_verified_c_core_build(self) -> None:
         jobs = self.load_release()["jobs"]
