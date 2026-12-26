@@ -140,6 +140,12 @@ transport.set_identity_ok()
 device = ADXL355(transport)
 device.probe()
 
+# Mock FIFO with two complete XYZ samples (spec/test_vectors.json valid locations).
+transport.set_fifo_payload(bytes.fromhex(
+    "000011fffff0400000"
+    "7ffff1800000fffff0"
+))
+
 try:
     result = device.read_fifo_samples(max_samples=8)
     for sample in result.samples:
