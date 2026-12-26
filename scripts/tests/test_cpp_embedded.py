@@ -146,7 +146,7 @@ class CppEmbeddedTests(unittest.TestCase):
         commands = "\n".join(str(step.get("run", "")) for step in embedded["steps"])
         self.assertIn("requirements/python/platformio.txt", commands)
         self.assertIn("--require-hashes", commands)
-        self.assertIn("pio pkg pack", commands)
+        self.assertIn("python scripts/pio_with_spdx_api.py pkg pack", commands)
         self.assertIn("pio run -d embedded/platformio/uno", commands)
         self.assertIn("embedded", jobs["consistency"]["needs"])
         lock = parse_lock(LOCK_ROOT / "platformio.txt")
@@ -196,7 +196,7 @@ class CppEmbeddedTests(unittest.TestCase):
 
         self.assertEqual(pack.count("scripts/retry.sh"), 1)
         self.assertIn(
-            f"{RETRY_PREFIX} pio pkg pack . "
+            f"{RETRY_PREFIX} python scripts/pio_with_spdx_api.py pkg pack . "
             "--output artifacts/platformio/adxl355-arduino.tar.gz",
             pack,
         )
@@ -227,8 +227,12 @@ class CppEmbeddedTests(unittest.TestCase):
             pack,
         )
 
+        # Only the pack step receives the job token: it is the only step
+        # that runs PlatformIO through scripts/pio_with_spdx_api.py.
+        pack_env = steps["Verify Arduino library package contents"].get("env", {})
+        self.assertEqual(pack_env.get("PLATFORMIO_CORE_DIR"), "${{ runner.temp }}/platformio")
+        self.assertEqual(pack_env.get("GITHUB_TOKEN"), "${{ github.token }}")
         for name in (
-            "Verify Arduino library package contents",
             "Install PlatformIO packages for Uno fixture",
             "Compile exception-free Arduino Uno fixture",
         ):

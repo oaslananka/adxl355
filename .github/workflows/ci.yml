@@ -532,40 +532,13 @@ jobs:
           pio --version
       - name: Test the retry helper
         run: bash scripts/tests/test_retry.sh
-      - name: Fetch the SPDX license list for manifest validation
-        # PlatformIO downloads the SPDX list from raw.githubusercontent.com
-        # while it validates "license"; that address is rate limited per
-        # host. Fetch the same file for the version the installed
-        # PlatformIO asks for through the GitHub API with the job token
-        # instead, and validate it is a real, non-empty SPDX list.
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: >
-          scripts/retry.sh --attempts 4 --pauses "5 15 30" --
-          python scripts/spdx_license_list.py fetch
-          --output "${{ runner.temp }}/spdx-licenses/licenses.json"
       - name: Verify Arduino library package contents
         env:
           PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p artifacts/platformio
-          spdx_dir="${{ runner.temp }}/spdx-licenses"
-          python scripts/spdx_license_list.py serve \
-            --list "$spdx_dir/licenses.json" --work-dir "$spdx_dir" &
-          mirror_pid=$!
-          trap 'if [ -n "${mirror_pid:-}" ]; then kill "$mirror_pid" 2>/dev/null || true; fi' EXIT
-          for _ in $(seq 1 50); do
-            if [ -s "$spdx_dir/port" ]; then break; fi
-            sleep 0.2
-          done
-          if [ ! -s "$spdx_dir/port" ]; then
-            echo 'the local SPDX license mirror did not start' >&2
-            exit 1
-          fi
-          HTTPS_PROXY="http://127.0.0.1:$(cat "$spdx_dir/port")"
-          REQUESTS_CA_BUNDLE="$spdx_dir/ca-bundle.pem"
-          export HTTPS_PROXY REQUESTS_CA_BUNDLE
-          scripts/retry.sh --attempts 4 --pauses "5 15 30" -- pio pkg pack . --output artifacts/platformio/adxl355-arduino.tar.gz
+          scripts/retry.sh --attempts 4 --pauses "5 15 30" -- python scripts/pio_with_spdx_api.py pkg pack . --output artifacts/platformio/adxl355-arduino.tar.gz
           tar -tzf artifacts/platformio/adxl355-arduino.tar.gz > artifacts/platformio/contents.txt
           grep -Fx 'c/src/adxl355.c' artifacts/platformio/contents.txt
           grep -Fx 'cpp/include/adxl355/adxl355.hpp' artifacts/platformio/contents.txt
