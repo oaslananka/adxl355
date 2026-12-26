@@ -6,6 +6,8 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.tests import ci_policy
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github/workflows/ci.yml"
 PYTHON_LOCK_ROOT = REPO_ROOT / "requirements/python"
@@ -62,13 +64,20 @@ class CiQualityGateTests(unittest.TestCase):
                 self.assertNotIn("apt-get", commands)
 
     def test_clang_jobs_use_preinstalled_ubuntu_tools(self) -> None:
-        # GitHub-hosted ubuntu-24.04 images include Clang and CMake; apt-get
+        # GitHub-hosted Ubuntu images include Clang and CMake; apt-get
         # introduces network delays and can stall required CI jobs.
         jobs = self.load_jobs()
         for job_name in ("native-clang", "fuzz"):
             with self.subTest(job=job_name):
                 job = jobs[job_name]
-                self.assertEqual(job["runs-on"], "ubuntu-24.04")
+                ci_policy.assert_hosted_runner(
+                    self,
+                    job["runs-on"],
+                    system="ubuntu",
+                    arch="x64",
+                    minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+                    location=f"ci.yml {job_name}",
+                )
                 commands = self.commands(job)
                 for tool in ("clang", "clang++", "cmake"):
                     self.assertIn(f"command -v {tool}", commands)
@@ -86,9 +95,30 @@ class CiQualityGateTests(unittest.TestCase):
         self.assertIn("requirements/python/ci-test.txt", commands)
         self.assertIn("requirements/python/ci-quality.txt", commands)
         quality_lock = (PYTHON_LOCK_ROOT / "ci-quality.txt").read_text()
-        self.assertIn("setuptools==84.2.1", quality_lock)
-        self.assertIn("ruff==0.15.22", quality_lock)
-        self.assertIn("mypy==1.20.2", quality_lock)
+        # Hash-locked CI tooling: reviewed exact pins that a manual update
+        # may raise but never drop. setuptools carries the security floor
+        # from GHSA-h35f-9h28-mq5c / CVE-2026-59890 (docs/security).
+        ci_policy.assert_python_pin_at_least(
+            self,
+            quality_lock,
+            "setuptools",
+            (83, 0, 0),
+            location="requirements/python/ci-quality.txt",
+        )
+        ci_policy.assert_python_pin_at_least(
+            self,
+            quality_lock,
+            "ruff",
+            (0, 15, 22),
+            location="requirements/python/ci-quality.txt",
+        )
+        ci_policy.assert_python_pin_at_least(
+            self,
+            quality_lock,
+            "mypy",
+            (1, 20, 2),
+            location="requirements/python/ci-quality.txt",
+        )
         self.assertIn("ruff check", commands)
         self.assertIn("mypy src examples", commands)
         self.assertIn("python -m build --no-isolation", commands)
@@ -129,13 +159,9 @@ class CiQualityGateTests(unittest.TestCase):
         self.assertIn("npm run audit:ci", commands)
 
     def test_all_ci_actions_are_pinned_to_full_commit_shas(self) -> None:
-        jobs = self.load_jobs()
-        for job in jobs.values():
-            for step in job["steps"]:
-                if not isinstance(step, dict) or "uses" not in step:
-                    continue
-                action = str(step["uses"])
-                self.assertRegex(action, r"@[0-9a-f]{40}$", action)
+        # Every external action in ci.yml must be a full commit SHA, and
+        # job-level reusable workflow references are checked the same way.
+        ci_policy.assert_actions_pinned(self, [CI_WORKFLOW])
 
     def test_go_runs_format_vet_race_and_coverage_without_threshold(self) -> None:
         commands = self.commands(self.load_jobs()["go"])
@@ -155,15 +181,27 @@ class CiQualityGateTests(unittest.TestCase):
     def test_native_platform_matrix_is_required_by_consistency(self) -> None:
         jobs = self.load_jobs()
         expected = {
-            "native-clang": ("Native (Clang/Linux)", "ubuntu-24.04"),
-            "native-macos": ("Native (macOS/arm64)", "macos-15"),
-            "native-windows": ("Native (Windows/MSVC)", "windows-2025"),
-            "native-arm": ("Native (Linux/arm64)", "ubuntu-24.04-arm"),
+            "native-clang": ("Native (Clang/Linux)", "ubuntu", "x64"),
+            "native-macos": ("Native (macOS/arm64)", "macos", "arm64"),
+            "native-windows": ("Native (Windows/MSVC)", "windows", "x64"),
+            "native-arm": ("Native (Linux/arm64)", "ubuntu", "arm64"),
         }
-        for job_id, (name, runner) in expected.items():
+        minimums = {
+            "ubuntu": ci_policy.UBUNTU_IMAGE_MINIMUM,
+            "macos": ci_policy.MACOS_IMAGE_MINIMUM,
+            "windows": ci_policy.WINDOWS_IMAGE_MINIMUM,
+        }
+        for job_id, (name, system, arch) in expected.items():
             job = jobs[job_id]
             self.assertEqual(job["name"], name)
-            self.assertEqual(job["runs-on"], runner)
+            ci_policy.assert_hosted_runner(
+                self,
+                job["runs-on"],
+                system=system,
+                arch=arch,
+                minimum=minimums[system],
+                location=f"ci.yml {job_id}",
+            )
             commands = self.commands(job)
             self.assertIn("ADXL355_WARNINGS_AS_ERRORS=ON", commands)
             self.assertIn("ctest --test-dir", commands)
@@ -214,7 +252,14 @@ class CiQualityGateTests(unittest.TestCase):
         for job_id in expected - {"tests"}:
             self.assertEqual(jobs[job_id]["permissions"], {"contents": "read"})
         self.assertEqual(gate["permissions"], {})
-        self.assertEqual(gate["runs-on"], "ubuntu-24.04")
+        ci_policy.assert_hosted_runner(
+            self,
+            gate["runs-on"],
+            system="ubuntu",
+            arch="x64",
+            minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+            location="ci.yml tests gate",
+        )
         self.assertNotIn("uses", str(gate["steps"]))
         env = gate["steps"][0]["env"]
         self.assertEqual(

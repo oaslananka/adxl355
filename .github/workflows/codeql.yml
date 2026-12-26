@@ -25,7 +25,7 @@ jobs:
       security-events: write
     name: CodeQL (${{ matrix.language }})
     if: github.repository_owner == 'oaslananka'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -49,7 +49,7 @@ jobs:
         if: matrix.language == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26"
+          go-version: "1.27"
           cache: false
 
       - name: Initialize CodeQL

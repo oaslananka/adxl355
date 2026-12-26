@@ -5,6 +5,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -62,12 +63,13 @@ class PackageMetadataTests(unittest.TestCase):
         self.assertEqual(lock["name"], "@oaslananka/adxl355")
         self.assertEqual(lock["packages"][""]["name"], "@oaslananka/adxl355")
         self.assertEqual(package["version"], "0.1.0")
-        # Keep exact dependency pins and lock agreement while allowing
-        # reviewed patch/minor updates without stale test version literals.
+        # Keep exact X.Y.Z dependency pins and lock agreement while
+        # allowing a reviewed update of any line: the Node.js jobs run
+        # the real test suite, so a new vitest major needs no edit here.
         vitest_version = package["devDependencies"]["vitest"]
-        self.assertRegex(vitest_version, r"^5\.\d+\.\d+$")
-        self.assertGreaterEqual(
-            tuple(int(part) for part in vitest_version.split(".")), (5, 0, 5)
+        self.assertRegex(vitest_version, r"^\d+\.\d+\.\d+$")
+        ci_policy.assert_version_at_least(
+            self, vitest_version, (5, 0, 5), location="node/package.json vitest"
         )
         self.assertEqual(
             lock["packages"][""]["devDependencies"]["vitest"], vitest_version
@@ -80,13 +82,9 @@ class PackageMetadataTests(unittest.TestCase):
             )
         self.assertEqual(package["publishConfig"], {"access": "public"})
         self.assertEqual(set(package["exports"]), {".", "./linux/spi", "./linux/i2c"})
-        self.assertEqual(
-            package["optionalDependencies"], {"i2c-bus": "5.2.3", "spi-device": "3.1.2"}
-        )
-        self.assertEqual(
-            lock["packages"][""]["optionalDependencies"],
-            package["optionalDependencies"],
-        )
+        # Exact optional transport pins with reviewed minimums: a
+        # reviewed transport update passes without a test edit.
+        ci_policy.assert_optional_transport_pins(self, package, lock)
         self.assertEqual(package["files"], ["dist", "README.md", "LICENSE", "COPYRIGHT"])
 
     def test_registry_package_readmes_link_policy_and_history(self) -> None:
