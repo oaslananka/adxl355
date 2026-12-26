@@ -83,9 +83,9 @@ spi_command:
   write_format: "reg << 1"
   description: |
     SPI command byte:
-    bit 7 = MB (multi-byte flag, 0 for single-byte)
+    bits 7:1 = register address
     bit 0 = R/W (1 = read, 0 = write)
-    bits 6:1 = address
+    several bytes are read or written by keeping chip select asserted
     See datasheet SPI Protocol section.
 
 i2c_address:

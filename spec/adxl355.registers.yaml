@@ -7,9 +7,9 @@
 # Register map: Table 22 (page 31 in Rev.D)
 #
 # SPI command byte format:
-#   bit 7 = MB (multi-byte, 0 for single-byte)
+#   bits 7:1 = register address
 #   bit 0 = R/W (1 = read, 0 = write)
-#   bits 6:1 = register address << 1
+#   several bytes are read or written by keeping chip select asserted
 #   read_command  = (reg << 1) | 0x01
 #   write_command = (reg << 1) | 0x00
 
