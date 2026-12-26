@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import re
 import tempfile
 import unittest
+import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any, cast
@@ -12,6 +14,7 @@ from unittest import mock
 
 from scripts.generate_python_locks import (
     LOCK_ROOT,
+    PYPI_ATTEMPTS,
     LockError,
     Requirement,
     compile_argv,
@@ -511,12 +514,18 @@ class PythonLockTests(unittest.TestCase):
         verify_hash.assert_called_once_with()
 
     def test_pypi_json_reports_malformed_and_unavailable_metadata(self) -> None:
-        with mock.patch(
-            "scripts.generate_python_locks.urllib.request.urlopen",
-            side_effect=OSError("offline"),
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.urllib.request.urlopen",
+                side_effect=OSError("offline"),
+            ),
+            mock.patch("scripts.generate_python_locks.time.sleep") as sleep,
         ):
             with self.assertRaisesRegex(LockError, "cannot read PyPI metadata"):
                 pypi_json("https://pypi.org/pypi/demo/1.0.0/json", "demo==1.0.0")
+        self.assertEqual(
+            [call.args[0] for call in sleep.call_args_list], [1.0, 2.0, 4.0]
+        )
         with mock.patch(
             "scripts.generate_python_locks.urllib.request.urlopen",
             return_value=io.BytesIO(b"{"),
@@ -537,6 +546,110 @@ class PythonLockTests(unittest.TestCase):
                 pypi_json("https://pypi.org/pypi/demo/1.0.0/json", "demo==1.0.0"),
                 {"urls": []},
             )
+
+    def test_pypi_json_retries_two_failures_then_returns_the_payload(self) -> None:
+        payload = {"urls": [{"filename": "demo-1.0.0.tar.gz"}]}
+        url = "https://pypi.org/pypi/demo/1.0.0/json"
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.urllib.request.urlopen",
+                side_effect=[
+                    OSError("connection reset"),
+                    urllib.error.URLError("timed out"),
+                    io.BytesIO(json.dumps(payload).encode("utf-8")),
+                ],
+            ) as fetch,
+            mock.patch("scripts.generate_python_locks.time.sleep") as sleep,
+        ):
+            self.assertEqual(pypi_json(url, "demo==1.0.0"), payload)
+        self.assertEqual(fetch.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0])
+
+    def test_pypi_json_retries_a_permanent_503_up_to_the_attempt_limit(self) -> None:
+        url = "https://pypi.org/pypi/demo/1.0.0/json"
+        error = urllib.error.HTTPError(
+            url, 503, "Service Unavailable", {"Content-Type": "text/html"}, None
+        )
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.urllib.request.urlopen",
+                side_effect=error,
+            ) as fetch,
+            mock.patch("scripts.generate_python_locks.time.sleep") as sleep,
+        ):
+            with self.assertRaises(LockError) as raised:
+                pypi_json(url, "demo==1.0.0")
+        self.assertEqual(fetch.call_count, PYPI_ATTEMPTS)
+        self.assertEqual(
+            [call.args[0] for call in sleep.call_args_list], [1.0, 2.0, 4.0]
+        )
+        message = str(raised.exception)
+        self.assertIn("cannot read PyPI metadata for demo==1.0.0", message)
+        self.assertIn("Service Unavailable", message)
+
+    def test_pypi_json_fails_at_once_for_an_unknown_version(self) -> None:
+        url = "https://pypi.org/pypi/demo/1.0.0/json"
+        error = urllib.error.HTTPError(url, 404, "Not Found", None, None)
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.urllib.request.urlopen",
+                side_effect=error,
+            ) as fetch,
+            mock.patch("scripts.generate_python_locks.time.sleep") as sleep,
+        ):
+            with self.assertRaisesRegex(LockError, "cannot read PyPI metadata"):
+                pypi_json(url, "demo==1.0.0")
+        fetch.assert_called_once()
+        sleep.assert_not_called()
+
+    def test_pypi_json_respects_and_limits_retry_after(self) -> None:
+        url = "https://pypi.org/pypi/demo/1.0.0/json"
+        cases = (
+            ({"Retry-After": "5"}, [5.0, 5.0, 5.0]),
+            ({"Retry-After": "120"}, [30.0, 30.0, 30.0]),
+            ({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, [1.0, 2.0, 4.0]),
+        )
+        for headers, pauses in cases:
+            with self.subTest(headers=headers):
+                error = urllib.error.HTTPError(
+                    url, 429, "Too Many Requests", headers, None
+                )
+                with (
+                    mock.patch(
+                        "scripts.generate_python_locks.urllib.request.urlopen",
+                        side_effect=error,
+                    ) as fetch,
+                    mock.patch("scripts.generate_python_locks.time.sleep") as sleep,
+                ):
+                    with self.assertRaisesRegex(LockError, "cannot read PyPI"):
+                        pypi_json(url, "demo==1.0.0")
+                self.assertEqual(fetch.call_count, PYPI_ATTEMPTS)
+                self.assertEqual(
+                    [call.args[0] for call in sleep.call_args_list], pauses
+                )
+
+    def test_pypi_json_retries_an_incomplete_response_body(self) -> None:
+        class IncompleteBody:
+            def __enter__(self) -> IncompleteBody:
+                return self
+
+            def __exit__(self, *exc_info: object) -> bool:
+                return False
+
+            def read(self, *args: object, **kwargs: object) -> bytes:
+                raise http.client.IncompleteRead(b"partial")
+
+        url = "https://pypi.org/pypi/demo/1.0.0/json"
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.urllib.request.urlopen",
+                side_effect=[IncompleteBody(), io.BytesIO(b'{"urls": []}')],
+            ) as fetch,
+            mock.patch("scripts.generate_python_locks.time.sleep") as sleep,
+        ):
+            self.assertEqual(pypi_json(url, "demo==1.0.0"), {"urls": []})
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0])
 
     def test_release_and_latest_metadata_validation(self) -> None:
         requirement = Requirement("demo", "1.0.0")

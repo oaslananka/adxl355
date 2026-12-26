@@ -134,9 +134,13 @@ exact version and rejects any locked digest that does not belong to a file of
 that version. It does not require equality with the current PyPI file list:
 extra files added to the same release, including yanked files, are permitted,
 while a hand-edited unknown digest fails even though pip accepts a hash set as
-soon as one listed digest matches the downloaded file. Review both sides of the
-final change: `.in` files prove which direct tool versions are intended, while
-`.txt` files show the resolver-selected, authenticated PyPI artifact set.
+soon as one listed digest matches the downloaded file. A transient lookup
+failure (connection error, timeout, interrupted body, HTTP 429 or 5xx) is
+retried up to four times with pauses of 1, 2 and 4 seconds, honouring a numeric
+`Retry-After` of at most 30 seconds, while a version PyPI does not know fails at
+once. Review both sides of the final change: `.in` files prove which direct tool
+versions are intended, while `.txt` files show the resolver-selected,
+authenticated PyPI artifact set.
 Unexpected direct pins or transitive packages, source-only substitutions, or
 large platform expansion require investigation before merge.
 

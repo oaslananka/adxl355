@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import shlex
 import shutil
 import subprocess  # nosec B404
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -60,6 +62,15 @@ COMPILE_ARGS: Final[dict[str, tuple[str, ...]]] = {
 
 class LockError(RuntimeError):
     """Raised when a lock input or output violates the repository policy."""
+
+
+# `--verify-hashes` runs in a required CI job, so one dropped connection or one
+# 503 from pypi.org must not fail it: transient lookup failures are retried a
+# bounded number of times with short pauses. Non-transient HTTP errors such as
+# 404 still fail at once.
+PYPI_ATTEMPTS: Final = 4
+PYPI_BACKOFF_SECONDS: Final = (1.0, 2.0, 4.0)
+PYPI_MAX_RETRY_AFTER: Final = 30.0
 
 
 @dataclass(frozen=True, order=True)
@@ -126,18 +137,72 @@ def parse_input(path: Path) -> list[Requirement]:
     return requirements
 
 
+def retryable_status(code: int) -> bool:
+    """Return whether one HTTP status is transient enough to be retried."""
+    return code == 429 or 500 <= code < 600
+
+
+def retry_pause(attempt: int, error: urllib.error.HTTPError | None) -> float:
+    """Return the pause before the next attempt.
+
+    A numeric Retry-After header wins but is capped at PYPI_MAX_RETRY_AFTER
+    seconds; anything else falls back to the attempt's backoff pause.
+    """
+    if error is not None and error.headers is not None:
+        header = error.headers.get("Retry-After")
+        if header is not None:
+            try:
+                seconds = float(header.strip())
+            except ValueError:
+                seconds = -1.0
+            if seconds >= 0:
+                return min(seconds, PYPI_MAX_RETRY_AFTER)
+    return PYPI_BACKOFF_SECONDS[min(attempt, len(PYPI_BACKOFF_SECONDS) - 1)]
+
+
 def pypi_json(url: str, context: str) -> dict[str, object]:
+    """Fetch one PyPI JSON document, retrying transient network failures.
+
+    Connection errors, timeouts, interrupted or incomplete response bodies
+    (including http.client.HTTPException such as IncompleteRead), HTTP 429
+    and HTTP 5xx are retried up to PYPI_ATTEMPTS times with short pauses.
+    Other HTTP errors such as 404 fail at once. After the last attempt the
+    failure is raised as LockError with the context and the last error, so a
+    failed lookup can never count as verified.
+    """
     request = urllib.request.Request(
         url, headers={"User-Agent": "adxl355-lock-generator/1"}
     )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-            payload = json.load(response)
-    except (OSError, urllib.error.URLError, json.JSONDecodeError) as error:
-        raise LockError(f"cannot read PyPI metadata for {context}: {error}") from error
-    if not isinstance(payload, dict):
-        raise LockError(f"PyPI metadata for {context} is not a JSON object")
-    return payload
+    last_error: BaseException | None = None
+    delay = 0.0
+    for attempt in range(PYPI_ATTEMPTS):
+        if attempt:
+            time.sleep(delay)
+        http_error: urllib.error.HTTPError | None = None
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+                payload = json.load(response)
+        except urllib.error.HTTPError as error:
+            if not retryable_status(error.code):
+                raise LockError(
+                    f"cannot read PyPI metadata for {context}: {error}"
+                ) from error
+            http_error = error
+            last_error = error
+        except (OSError, http.client.HTTPException) as error:
+            last_error = error
+        except json.JSONDecodeError as error:
+            raise LockError(
+                f"cannot read PyPI metadata for {context}: {error}"
+            ) from error
+        else:
+            if not isinstance(payload, dict):
+                raise LockError(f"PyPI metadata for {context} is not a JSON object")
+            return payload
+        delay = retry_pause(attempt, http_error)
+    raise LockError(
+        f"cannot read PyPI metadata for {context}: {last_error}"
+    ) from last_error
 
 
 def release_hashes(requirement: Requirement) -> list[str]:
