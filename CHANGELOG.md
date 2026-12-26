@@ -34,7 +34,7 @@ trusted-publishing requirements are still mandatory.
 
 - **Breaking (Python):** The Python package now requires Python 3.11 or later.
   Python 3.10 reached end of life in October 2026; CI tests Python 3.11, 3.12,
-  3.13 and 3.14.
+  3.13, 3.14 and 3.15.
 
 - **Breaking (Python metadata):** The public `adxl355.__version__` value and Python
   distribution version advance from `0.1.0a3` to `0.1.0` for this release.

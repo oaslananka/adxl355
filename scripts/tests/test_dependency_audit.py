@@ -186,9 +186,10 @@ class DependencyAuditTests(unittest.TestCase):
     def test_go_dependency_advisory_is_fixed_without_exceptions(self) -> None:
         self.assertFalse(GO_OSV_CONFIG.exists())
         go_mod = (REPO_ROOT / "go" / "go.mod").read_text(encoding="utf-8")
-        # Lowest supported Go release of the driver module: a project
-        # decision, so it stays an exact assertion.
-        self.assertIn("go 1.26.0", go_mod)
+        # Lowest supported Go release of the driver module: a reviewed
+        # floor, so a dependency-bot-raised directive passes without a
+        # test edit while an older one still fails.
+        ci_policy.assert_go_directive_at_least(self, "go/go.mod", (1, 26, 0))
         # x/sys floor from the GO-2026-5024 fix documented in CHANGELOG
         # and docs/security/supply-chain.md; reviewed updates move up.
         ci_policy.assert_go_module_pin_at_least(

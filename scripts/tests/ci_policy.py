@@ -10,6 +10,9 @@ behind those literals instead:
   a self-hosted label list;
 * every workflow pins one and the same Go version, and that version is
   never older than the ``go`` directive of any module in the repository;
+* the ``go-oldest`` job of ci.yml tests exactly the ``go`` directive of
+  ``go/go.mod`` through ``go-version-file`` instead of a literal a
+  dependency bot could raise, and the ``Tests`` gate needs that job;
 * every action reference is pinned to a full commit, and reviewed action
   pins carry one shared semver annotation that is not below the reviewed
   minimum;
@@ -29,6 +32,11 @@ import yaml  # type: ignore[import-untyped]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 SHA_PIN = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+
+# The ci.yml job that tests the oldest supported Go toolchain and the
+# ci.yml job that aggregates every required result.
+OLDEST_GO_JOB = "go-oldest"
+GATE_JOB = "tests"
 
 # Reviewed minimum GitHub-hosted runner images. A dependency update may
 # move a job to a newer pinned image, but never below these floors.
@@ -163,6 +171,29 @@ def assert_go_module_pin_at_least(
     return pin
 
 
+def assert_go_directive_at_least(
+    test: unittest.TestCase,
+    name: str,
+    minimum: tuple[int, ...],
+) -> None:
+    """Assert the ``go`` directive of module ``name`` is not below ``minimum``.
+
+    The directive is a reviewed floor: a dependency bot may raise it
+    without a test edit, an older one still fails.
+    """
+    directives = dict(go_mod_directives())
+    directive = directives.get(name)
+    if directive is None:
+        test.fail(f"{name}: no go directive was found in the repository")
+        return
+    assert_version_at_least(
+        test,
+        ".".join(str(part) for part in directive),
+        minimum,
+        location=name,
+    )
+
+
 def assert_optional_transport_pins(
     test: unittest.TestCase,
     package: dict[str, Any],
@@ -279,6 +310,12 @@ def assert_hosted_runner(
 
 
 def _workflow_go_versions() -> dict[str, list[str]]:
+    """Collect the literal ``go-version`` values of every workflow file.
+
+    Keyed by workflow file name. A job that reads its toolchain from a
+    ``go-version-file`` contributes no value, so the oldest supported
+    version never appears here as a pin to maintain.
+    """
     found: dict[str, list[str]] = {}
     for path in sorted(WORKFLOWS.glob("*.yml")):
         workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -318,16 +355,18 @@ def go_mod_directives() -> list[tuple[str, tuple[int, ...]]]:
         )
         if match is None:
             raise ValueError(f"{relative}: no go directive")
-        directives.append((str(relative), version_tuple(match.group(1))))
+        directives.append((relative.as_posix(), version_tuple(match.group(1))))
     return directives
 
 
 def assert_uniform_go_version(test: unittest.TestCase) -> str:
     """Assert one Go version is shared by every workflow and module floor.
 
-    Every ``go-version`` value across all workflows must be identical,
-    and it must not be older than the ``go`` directive of any ``go.mod``
-    in the repository. A repository without any scannable ``go.mod`` is
+    Every literal ``go-version`` value across all workflows must be
+    identical, and it must not be older than the ``go`` directive of any
+    ``go.mod`` in the repository. The ``go-oldest`` job is exempt by
+    construction: it reads its toolchain from ``go/go.mod`` instead of
+    pinning a literal. A repository without any scannable ``go.mod`` is
     a failure, not a vacuous pass. Returns the shared version.
     """
     found = _workflow_go_versions()
@@ -353,6 +392,61 @@ def assert_uniform_go_version(test: unittest.TestCase) -> str:
                 f"the go {_floor_text(directive)} directive of {name}"
             )
     return version
+
+
+def assert_oldest_go_job(test: unittest.TestCase) -> None:
+    """Assert the ``go-oldest`` job of ci.yml tests the ``go`` directive.
+
+    The oldest supported toolchain must come from ``go/go.mod`` instead
+    of a literal a dependency bot would raise:
+
+    * the ``go-oldest`` job must exist and its ``actions/setup-go`` step
+      must read ``go-version-file: go/go.mod`` with no ``go-version`` of
+      its own;
+    * the ``Tests`` gate must need the job, so a failed, cancelled or
+      skipped ``go-oldest`` turns the gate red;
+    * ``go/go.mod`` must carry no ``toolchain`` directive, because
+      setup-go prefers it to the ``go`` directive and would then install
+      a version this repository never reviewed.
+    """
+    path = WORKFLOWS / "ci.yml"
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    jobs = workflow.get("jobs") or {}
+    job = jobs.get(OLDEST_GO_JOB)
+    if not isinstance(job, dict):
+        test.fail(f"ci.yml must define the {OLDEST_GO_JOB} job")
+        return
+    setup_go = next(
+        (
+            step
+            for step in job.get("steps") or []
+            if isinstance(step, dict)
+            and str(step.get("uses", "")).startswith("actions/setup-go@")
+        ),
+        None,
+    )
+    if setup_go is None:
+        test.fail(f"ci.yml {OLDEST_GO_JOB} must run actions/setup-go")
+        return
+    with_block = setup_go.get("with")
+    with_block = with_block if isinstance(with_block, dict) else {}
+    if "go-version" in with_block:
+        test.fail(
+            f"ci.yml {OLDEST_GO_JOB} must not pin a literal go-version; "
+            "it reads go/go.mod"
+        )
+    if str(with_block.get("go-version-file", "")) != "go/go.mod":
+        test.fail(f"ci.yml {OLDEST_GO_JOB} must read go-version-file: go/go.mod")
+    gate = jobs.get(GATE_JOB)
+    needs = gate.get("needs") if isinstance(gate, dict) else None
+    if not isinstance(needs, list) or OLDEST_GO_JOB not in needs:
+        test.fail(f"the Tests gate must need {OLDEST_GO_JOB}")
+    go_mod = (REPO_ROOT / "go" / "go.mod").read_text(encoding="utf-8")
+    if re.search(r"(?m)^[ \t]*toolchain[ \t]", go_mod):
+        test.fail(
+            "go/go.mod must not carry a toolchain directive; setup-go "
+            "prefers it to the go directive"
+        )
 
 
 def assert_actions_pinned(test: unittest.TestCase, paths: list[Path]) -> None:

@@ -26,15 +26,46 @@ def load_generator() -> Any:
 
 
 class SecurityRegressionTests(unittest.TestCase):
-    def test_auto_assign_does_not_use_forgeable_context_as_a_trust_decision(
-        self,
-    ) -> None:
-        workflow = yaml.safe_load(AUTO_ASSIGN.read_text(encoding="utf-8"))
-        job = workflow["jobs"]["assign"]
-        self.assertNotIn("if", job)
+    def test_auto_assign_uses_pull_request_and_skips_fork_pull_requests(self) -> None:
+        # `pull_request_target` would run this write-permission workflow
+        # from the base branch for untrusted fork code. The plain
+        # `pull_request` event plus an explicit repository check keeps
+        # the assign step on trusted events only, and the issues trigger
+        # keeps working without a pull request payload.
         rendered = AUTO_ASSIGN.read_text(encoding="utf-8")
-        self.assertNotIn("github.actor", rendered)
-        self.assertNotIn("github.triggering_actor", rendered)
+        workflow = yaml.safe_load(rendered)
+        triggers = workflow.get("on", workflow.get(True, {}))
+        self.assertNotIn("pull_request_target", triggers)
+        self.assertIn("pull_request", triggers)
+        self.assertIn("issues", triggers)
+        self.assertEqual(
+            workflow["permissions"],
+            {"issues": "write", "pull-requests": "write"},
+        )
+        job = workflow["jobs"]["assign"]
+        condition = str(job.get("if", ""))
+        self.assertIn("github.event_name", condition)
+        self.assertIn("github.event.pull_request.head.repo.full_name", condition)
+        # Attacker-authored fields must never decide whether the
+        # write-permission job runs.
+        for forgeable in (
+            "github.actor",
+            "github.triggering_actor",
+            "github.event.pull_request.title",
+            "github.event.pull_request.head.ref",
+            "github.event.pull_request.head.label",
+        ):
+            with self.subTest(context=forgeable):
+                self.assertNotIn(forgeable, rendered)
+
+    def test_no_workflow_uses_pull_request_target(self) -> None:
+        workflows = sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+        self.assertTrue(workflows)
+        for path in workflows:
+            with self.subTest(workflow=path.name):
+                self.assertNotIn(
+                    "pull_request_target", path.read_text(encoding="utf-8")
+                )
 
     def test_generator_renders_the_authoritative_register_spec(self) -> None:
         generator = load_generator()

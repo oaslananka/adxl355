@@ -34,6 +34,7 @@ class VectorGateWorkflowTests(unittest.TestCase):
                 "rust",
                 "node",
                 "go",
+                "go-oldest",
                 "embedded",
                 "fuzz",
             },

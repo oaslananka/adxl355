@@ -128,7 +128,7 @@ npm test
 ### Prerequisites
 
 ```bash
-# Go >= 1.25 (supported CI toolchain: Go 1.26)
+# Go >= 1.26 (CI tests the oldest supported version and the current one)
 ```
 
 ### Running
@@ -273,7 +273,7 @@ unit-test success:
 - **C/C++:** warnings as errors, AddressSanitizer, UndefinedBehaviorSanitizer,
   and independent installed-package consumer builds through
   `scripts/smoke_cmake_packages.sh`.
-- **Python:** 3.11/3.12/3.13/3.14 tests, Ruff, strict mypy for the package and public
+- **Python:** 3.11/3.12/3.13/3.14/3.15 tests, Ruff, strict mypy for the package and public
   examples, sdist/wheel construction, isolated wheel installation, and example
   smoke execution.
 - **Rust:** rustfmt, all-feature and optional-HAL clippy, all-feature and
