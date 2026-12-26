@@ -8,7 +8,7 @@ multiple local scanners that enforce the same policy with duplicate findings.
 
 | Category | Primary control | Enforcement |
 |---|---|---|
-| Dependency updates | Renovate | Weekly, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; minimum release age before PRs open (seven days for non-major updates, fourteen days for majors); major upgrades are scheduled monthly and auto-merged only when required checks pass (see `renovate.json` for schedule and rules) |
+| Dependency updates | Renovate | Weekly, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, Go, and the PlatformIO platform pinned in `embedded/platformio/uno/platformio.ini`; minimum release age before PRs open (seven days for non-major updates, fourteen days for majors); major upgrades are scheduled monthly and auto-merged only when required checks pass (see `renovate.json` for schedule and rules) |
 | Changed dependencies in pull requests | GitHub Dependency Review | A newly introduced dependency finding at moderate or higher severity blocks the PR (`fail-on-severity` in `.github/workflows/dependency-review.yml` is the configured threshold) |
 | Static application security testing | CodeQL | Required analysis for C/C++, Python, JavaScript/TypeScript, and Go on pull requests, `main`, and a weekly schedule |
 | Secret prevention | GitHub secret scanning and push protection | Repository setting; secrets are blocked before push where GitHub can identify them |
@@ -48,7 +48,8 @@ metadata or audit file.
 
 `renovate.json` is the single version-update bot configuration. It scans GitHub
 Actions, Python package metadata, the hash-locked Python tooling under
-`requirements/python/`, Rust, Node.js, and Go every Monday between
+`requirements/python/`, Rust, Node.js, Go, and the PlatformIO platform pinned in
+`embedded/platformio/uno/platformio.ini` every Monday between
 03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released non-major
 versions wait seven days before an update PR opens; major updates wait fourteen
 days (see `minimumReleaseAge` in `renovate.json`). Renovate creates the PR
