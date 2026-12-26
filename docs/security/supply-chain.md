@@ -96,8 +96,10 @@ the actual trust and runtime boundaries: the Python test matrix, Python 3.12
 quality/build tools, Python 3.11 cross-language verification, Python 3.11 release
 builds, HIL build tooling, and SPI/I2C adapters.
 
-Each `.in` file is an explicit, sorted list of exact direct and transitive package
-versions. `scripts/generate_python_locks.py` drives `uv pip compile` with
+Each `.in` file is a small, sorted list of exact direct tool pins only.
+The resolver selects transitive packages, including Python-version marker
+backports, into the matching hash-locked `.txt` file.
+`scripts/generate_python_locks.py` drives `uv pip compile` with
 `--generate-hashes` plus the per-group options recorded in its `COMPILE_ARGS`
 table (`--python-version` for every group, and `--no-emit-package` for the
 PlatformIO exclusions). It rejects ranges, direct URLs, alternate indexes,
@@ -120,36 +122,63 @@ python scripts/generate_python_locks.py --verify-hashes
 python -m unittest scripts.tests.test_python_locks -v
 ```
 
-`--check-latest` is read-only and reports every group/current/latest tuple. It does
-not choose compatibility policy or rewrite files. `--verify` runs offline: it
-requires every `.in`/`.txt` pair to list the same packages at the same versions,
-re-parses the SHA-256 set, and requires the recorded header command to match the
-configured compile command, so a stale header that Renovate could not re-run fails
-the check. `--verify-hashes` re-reads every locked hash set from the public PyPI
-release files and fails on a changed, added, or removed hash, so a hand-edited
-digest cannot survive CI even though pip accepts a hash set as soon as one listed
-digest matches the downloaded file. Review both sides of the final
-change: `.in` files prove which package versions are intended, while `.txt` files
-show the authenticated PyPI artifact set. Unexpected new packages, removed hashes,
-yanked-only releases, source-only substitutions, or large platform expansion
-require investigation before merge.
+`--check-latest` is read-only and reports every group/current/latest tuple for
+direct pins. It does not choose compatibility policy or rewrite files.
+`--verify` runs offline: every `.in` pin must appear in its `.txt` at the same
+version, every other locked package must have a `# via` provenance comment naming
+a resolver package rather than only its `-r ...in` source line, every entry must
+carry SHA-256 hashes, and the recorded header command must match the configured
+compile command, so a stale header that Renovate could not re-run fails the
+check. `--verify-hashes` re-reads public PyPI metadata for each locked package's
+exact version and rejects any locked digest that does not belong to a file of
+that version. It does not require equality with the current PyPI file list:
+extra files added to the same release, including yanked files, are permitted,
+while a hand-edited unknown digest fails even though pip accepts a hash set as
+soon as one listed digest matches the downloaded file. Review both sides of the
+final change: `.in` files prove which direct tool versions are intended, while
+`.txt` files show the resolver-selected, authenticated PyPI artifact set.
+Unexpected direct pins or transitive packages, source-only substitutions, or
+large platform expansion require investigation before merge.
+
+The lock and workflow tests assert these rules rather than fixed package counts
+or tool versions, so a routine reviewed refresh does not require test edits.
+Temporary test inputs are created in a temporary directory outside
+`requirements/python/`.
 
 Every workflow that installs a lock also runs `python -m pip check` afterwards, so
-a set of individually pinned versions that no longer fits together fails CI even
-when each hash is valid. The CI consistency job additionally runs
+a set of locked versions that no longer fits together fails CI even when each
+hash is valid. The CI consistency job additionally runs
 `scripts/generate_python_locks.py --verify-hashes`, which re-reads every locked
-hash set from the public PyPI release files. The PlatformIO environment tolerates
-only its three deliberately absent web/server packages and fails on any other
-inconsistency.
+hash set from the public PyPI release files. The PlatformIO `pip check` step
+tolerates the exact clean `No broken requirements found.` result for a future
+complete closure, and otherwise tolerates only the expected missing web/server
+package lines derived from one job-level `PLATFORMIO_ABSENT_PACKAGES` list; any
+other output fails.
 
 Renovate updates these locks through its `pip-compile` manager, which matches only
-`requirements/python/*.txt`. During an update Renovate re-runs the `uv pip
-compile` command recorded in the lock header, so the reviewed `.in` pin and the
-hashed `.txt` output change together in one pull request instead of drifting
-apart. Generic bot edits still cannot remove required build backends: the header
+`requirements/python/*.txt`, resolves the referenced `.in` source, and marks
+resolver-only packages as indirect and disabled. Transitive packages are
+therefore refreshed as part of the lock closure rather than proposed as
+individual version-update pull requests. During an update Renovate edits the
+reviewed `.in` pin and re-runs the `uv pip compile` command recorded in the lock
+header, so the `.in` pin and hashed `.txt` output change together in one pull
+request instead of drifting apart. The monthly `lockFileMaintenance` schedule
+uses the same recorded command to refresh every pip-compile lock closure.
+Generic bot edits still cannot remove required build backends: the header
 command and the offline verifier both pin the compile options, and every
 Renovate lock PR must pass the offline verifier, dependency review, `pip check`,
-and full CI.
+and full CI. A local `renovate --platform=local` debug run confirms that the
+indirect lock entries are disabled while direct pins are proposed and that the
+pip-compile refresh branch is registered for `lockFileMaintenance`.
+
+The seven-day waiting policy is enforced by Renovate's `minimumReleaseAge`, with
+`vulnerabilityAlerts.minimumReleaseAge: null` so security fixes can open a pull
+request immediately. `uv pip compile --exclude-newer` was evaluated as a
+resolver-level waiting mechanism and deliberately not added: uv does accept a
+relative age, but it filters every candidate inside resolution and has no
+security-advisory bypass, so a security-fixed release would be unavailable until
+the age elapsed even when Renovate allows the security alert through. Waiting
+must remain at the Renovate layer, where vulnerability exceptions are possible.
 
 Workflow installs use `--only-binary=:all:` where every package has a compatible
 wheel. The SPI adapter is the narrow source-build exception because `spidev` is
@@ -163,7 +192,7 @@ affected by [GHSA-wqp7-x3pw-xc5r](https://github.com/advisories/GHSA-wqp7-x3pw-x
 and versions below 1.3.1 are affected by
 [GHSA-82w8-qh3p-5jfq](https://github.com/advisories/GHSA-82w8-qh3p-5jfq), so no
 patched Starlette release satisfies PlatformIO's declared range. The required CI
-job therefore installs a reviewed 16-package closure only for `pio --version`,
+job therefore installs a reviewed command-scoped closure only for `pio --version`,
 `pio pkg pack`, and `pio run`. It explicitly verifies that Starlette, Uvicorn,
 wsproto, AnyIO, and h11 are absent. PlatformIO Home, web/server, remote-agent, and
 other commands outside that tested surface are not supported by this environment.

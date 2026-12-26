@@ -73,6 +73,13 @@ class Requirement:
         return f"{self.normalized_name}=={self.version}"
 
 
+@dataclass(frozen=True)
+class LockedRequirement:
+    version: str
+    hashes: tuple[str, ...]
+    via: tuple[str, ...]
+
+
 def lock_pairs() -> list[tuple[Path, Path]]:
     inputs = sorted(LOCK_ROOT.glob("*.in"))
     if not inputs:
@@ -131,7 +138,11 @@ def pypi_json(url: str, context: str) -> dict[str, object]:
 
 
 def release_hashes(requirement: Requirement) -> list[str]:
-    """Return the public, non-yanked PyPI SHA-256 set for one exact version."""
+    """Return all public PyPI SHA-256 digests for one exact version.
+
+    Yanked files remain valid authenticated artifacts for the exact version
+    already reviewed, so their digests are included.
+    """
     package = urllib.parse.quote(requirement.normalized_name, safe="")
     version = urllib.parse.quote(requirement.version, safe="")
     url = f"https://pypi.org/pypi/{package}/{version}/json"
@@ -141,11 +152,12 @@ def release_hashes(requirement: Requirement) -> list[str]:
         raise LockError(f"PyPI metadata has no release files for {requirement.line}")
     hashes = sorted(
         {
-            str(entry.get("digests", {}).get("sha256", ""))
+            str(digest)
             for entry in files
-            if isinstance(entry, dict) and not bool(entry.get("yanked"))
+            if isinstance(entry, dict)
+            and isinstance((digests := entry.get("digests")), dict)
+            and (digest := digests.get("sha256"))
         }
-        - {""}
     )
     if not hashes or any(
         re.fullmatch(r"[0-9a-f]{64}", digest) is None for digest in hashes
@@ -159,20 +171,31 @@ def release_hashes(requirement: Requirement) -> list[str]:
 def verify_hashes(
     lookup: Callable[[Requirement], list[str]] = release_hashes,
 ) -> None:
-    """Compare every locked hash set with the public PyPI release files."""
+    """Require every locked hash to belong to the exact PyPI release version.
+
+    Extra files added to a release (or yanked files) are permitted; locked
+    digests that do not match any file of that version are rejected.
+    """
     cache: dict[tuple[str, str], list[str]] = {}
     checked = 0
     for _source, lock in lock_pairs():
         for name, (version, hashes) in parse_lock(lock).items():
             key = (name, version)
-            expected = cache.get(key)
-            if expected is None:
-                expected = lookup(Requirement(name, version))
-                cache[key] = expected
-            if tuple(sorted(set(expected))) != hashes:
+            allowed = cache.get(key)
+            if allowed is None:
+                allowed = lookup(Requirement(name, version))
+                cache[key] = allowed
+            if not allowed or any(
+                re.fullmatch(r"[0-9a-f]{64}", digest) is None for digest in allowed
+            ):
+                raise LockError(
+                    f"{lock}: PyPI has no valid SHA-256 files for {name}=={version}"
+                )
+            unknown = sorted(set(hashes) - set(allowed))
+            if unknown:
                 raise LockError(
                     f"{lock}: {name}=={version} hashes do not match the "
-                    "public PyPI release files"
+                    f"public PyPI release files (unknown={unknown})"
                 )
             checked += 1
     print(
@@ -233,14 +256,16 @@ def latest_report(
 
 
 def compile_argv(source: Path) -> list[str]:
-    """Return the exact `uv pip compile` command for one lock input."""
-    options = COMPILE_ARGS.get(source.stem)
+    """Return the configured `uv pip compile` command for one lock group."""
+    stem = source.stem
+    options = COMPILE_ARGS.get(stem)
     if options is None:
         raise LockError(f"no uv pip compile options recorded for {source.name}")
-    lock = source.with_suffix(".txt")
+    canonical_source = LOCK_ROOT / f"{stem}.in"
+    canonical_lock = canonical_source.with_suffix(".txt")
     try:
-        source_name = source.relative_to(REPO_ROOT).as_posix()
-        lock_name = lock.relative_to(REPO_ROOT).as_posix()
+        source_name = canonical_source.relative_to(REPO_ROOT).as_posix()
+        lock_name = canonical_lock.relative_to(REPO_ROOT).as_posix()
     except ValueError as error:
         raise LockError(f"{source}: lock input is outside the repository") from error
     return [
@@ -282,11 +307,16 @@ def verify_header(source: Path, lock: Path) -> None:
         )
 
 
-def parse_lock(path: Path) -> dict[str, tuple[str, tuple[str, ...]]]:
+VIA_PREFIX = re.compile(r"^#\s+via(?:\s+(?P<entry>.+))?$")
+VIA_ENTRY = re.compile(r"^#\s+(?P<entry>.+)$")
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def parse_lock_entries(path: Path) -> dict[str, LockedRequirement]:
     if not path.is_file():
         raise LockError(f"missing generated lock: {path}")
     lines = path.read_text(encoding="utf-8").splitlines()
-    packages: dict[str, tuple[str, tuple[str, ...]]] = {}
+    packages: dict[str, LockedRequirement] = {}
     index = 0
     previous = ""
     while index < len(lines):
@@ -326,29 +356,66 @@ def parse_lock(path: Path) -> dict[str, tuple[str, tuple[str, ...]]]:
             raise LockError(
                 f"{path}:{index}: duplicate package {requirement.normalized_name}"
             )
-        packages[requirement.normalized_name] = (
+        via: list[str] = []
+        while index < len(lines):
+            stripped = lines[index].strip()
+            if not stripped.startswith("#"):
+                break
+            match_via = VIA_PREFIX.fullmatch(stripped)
+            if match_via is None:
+                break
+            index += 1
+            entry = match_via.group("entry")
+            if entry:
+                via.append(entry.strip())
+                continue
+            while index < len(lines):
+                stripped_entry = lines[index].strip()
+                if not stripped_entry.startswith("#"):
+                    break
+                match_entry = VIA_ENTRY.fullmatch(stripped_entry)
+                if match_entry is None:
+                    break
+                via.append(match_entry.group("entry").strip())
+                index += 1
+        packages[requirement.normalized_name] = LockedRequirement(
             requirement.version,
             tuple(hashes),
+            tuple(via),
         )
     if not packages:
         raise LockError(f"{path}: generated lock is empty")
     return packages
 
 
+def parse_lock(path: Path) -> dict[str, tuple[str, tuple[str, ...]]]:
+    return {
+        name: (entry.version, entry.hashes)
+        for name, entry in parse_lock_entries(path).items()
+    }
+
+
 def verify_pair(source: Path, lock: Path) -> None:
     expected = {item.normalized_name: item.version for item in parse_input(source)}
-    actual = {name: version for name, (version, _hashes) in parse_lock(lock).items()}
-    if actual != expected:
-        missing = sorted(expected.keys() - actual.keys())
-        extra = sorted(actual.keys() - expected.keys())
-        changed = sorted(
-            name
-            for name in expected.keys() & actual.keys()
-            if expected[name] != actual[name]
-        )
+    locked = parse_lock_entries(lock)
+    missing = sorted(expected.keys() - locked.keys())
+    changed = sorted(
+        name
+        for name in expected.keys() & locked.keys()
+        if expected[name] != locked[name].version
+    )
+    if missing or changed:
         raise LockError(
-            f"{lock}: does not match {source.name}; missing={missing}, extra={extra}, changed={changed}"
+            f"{lock}: does not match {source.name}; missing={missing}, changed={changed}"
         )
+    for name in sorted(locked.keys() - expected.keys()):
+        entry = locked[name]
+        parents = [via for via in entry.via if PACKAGE_NAME.fullmatch(via)]
+        if not parents:
+            raise LockError(
+                f"{lock}: {name}=={entry.version} is not declared in {source.name} "
+                "and its '# via' comment names no resolver package"
+            )
     verify_header(source, lock)
 
 

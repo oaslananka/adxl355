@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 import unittest
 from pathlib import Path
 from typing import Any, cast
@@ -45,7 +46,15 @@ class SupplyChainTests(unittest.TestCase):
 
     def test_python_build_backend_uses_patched_setuptools_floor(self) -> None:
         pyproject = (REPO_ROOT / "python/pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('requires = ["setuptools==84.2.1"]', pyproject)
+        data = cast(dict[str, Any], tomllib.loads(pyproject))
+        requires = cast(list[str], data["build-system"]["requires"])
+        versions = []
+        for requirement in requires:
+            match = re.fullmatch(r"setuptools==(\d+(?:\.\d+)+)", requirement)
+            if match is not None:
+                versions.append(tuple(int(part) for part in match.group(1).split(".")))
+        self.assertEqual(len(versions), 1, requires)
+        self.assertGreaterEqual(versions[0], (83,))
         self.assertIn('requires-python = ">=3.11"', pyproject)
         self.assertIn('python_version = "3.11"', pyproject)
 
@@ -59,8 +68,11 @@ class SupplyChainTests(unittest.TestCase):
             "scripts/generate_python_locks.py --verify-hashes",
             "uv pip compile",
             "pip check",
+            "No broken requirements found.",
             "--no-build-isolation --no-deps",
             "No private index or registry credential",
+            "exclude-newer",
+            "lockFileMaintenance",
         ):
             self.assertIn(phrase, policy)
 

@@ -7,6 +7,8 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github/workflows/hil.yml"
@@ -47,12 +49,15 @@ class HilWorkflowTests(unittest.TestCase):
         self.assertIn("--spi-speed-hz", text)
         self.assertIn("requirements/python/hil-spi.txt", text)
         self.assertIn("requirements/python/hil-i2c.txt", text)
-        self.assertIn(
-            "spidev==3.8", (REPO_ROOT / "requirements/python/hil-spi.txt").read_text()
-        )
-        self.assertIn(
-            "smbus2==0.6.1", (REPO_ROOT / "requirements/python/hil-i2c.txt").read_text()
-        )
+        for dependency, group in (("spidev", "hil-spi"), ("smbus2", "hil-i2c")):
+            source = REPO_ROOT / f"requirements/python/{group}.in"
+            lock = source.with_suffix(".txt")
+            inputs = {
+                requirement.normalized_name: requirement.version
+                for requirement in parse_input(source)
+            }
+            self.assertIn(dependency, inputs)
+            self.assertEqual(parse_lock(lock)[dependency][0], inputs[dependency])
 
     def test_hil_uses_supported_runner_python_in_an_isolated_environment(self) -> None:
         workflow = self.load_workflow()

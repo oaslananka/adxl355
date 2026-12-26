@@ -2,18 +2,22 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, cast
+from unittest import mock
 
 from scripts.generate_python_locks import (
     LOCK_ROOT,
     LockError,
+    Requirement,
     compile_argv,
     latest_report,
     parse_input,
     parse_lock,
     recorded_command,
+    release_hashes,
     verify,
     verify_hashes,
     verify_pair,
@@ -45,8 +49,8 @@ class PythonLockTests(unittest.TestCase):
             self.assertGreater(len(parse_lock(source.with_suffix(".txt"))), 0)
 
     def test_lock_inputs_reject_ranges_urls_indexes_and_duplicates(self) -> None:
-        temporary = LOCK_ROOT / "invalid-policy-test.in"
-        try:
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory) / "invalid-policy-test.in"
             for content in (
                 "pytest>=8\n",
                 "pkg @ https://example.invalid/pkg.whl\n",
@@ -56,8 +60,6 @@ class PythonLockTests(unittest.TestCase):
                 temporary.write_text(content)
                 with self.assertRaises(LockError):
                     parse_input(temporary)
-        finally:
-            temporary.unlink(missing_ok=True)
 
     def test_workflow_downloads_use_hash_locks(self) -> None:
         rendered = "\n".join(
@@ -91,14 +93,32 @@ class PythonLockTests(unittest.TestCase):
         self.assertNotIn("piwheels", rendered.lower())
         self.assertIn("--no-deps dist/*.whl", rendered)
 
-    def test_python_310_test_lock_includes_marker_backports(self) -> None:
-        packages = parse_lock(LOCK_ROOT / "ci-test.txt")
-        for name, version in {
-            "exceptiongroup": "1.3.1",
-            "tomli": "2.4.1",
-            "typing-extensions": "4.16.0",
-        }.items():
-            self.assertEqual(packages[name][0], version)
+    def test_lock_inputs_hold_only_direct_tools(self) -> None:
+        expected = {
+            "ci-quality": {"build", "mypy", "ruff", "setuptools", "wheel"},
+            "ci-test": {"coverage", "pytest", "pyyaml"},
+            "consistency": {"pytest", "pyyaml", "setuptools", "wheel"},
+            "hil-build": {"setuptools", "wheel"},
+            "hil-i2c": {"smbus2"},
+            "hil-spi": {"spidev"},
+            "platformio": {"platformio"},
+            "release": {"build", "setuptools", "wheel"},
+        }
+        for group, tools in expected.items():
+            with self.subTest(group=group):
+                direct = {
+                    requirement.normalized_name
+                    for requirement in parse_input(LOCK_ROOT / f"{group}.in")
+                }
+                self.assertEqual(direct, tools)
+
+    def test_marker_backports_are_resolver_chosen_not_direct_pins(self) -> None:
+        direct = {
+            requirement.normalized_name
+            for requirement in parse_input(LOCK_ROOT / "ci-test.in")
+        }
+        for backport in ("exceptiongroup", "tomli", "typing-extensions"):
+            self.assertNotIn(backport, direct)
 
     def test_renovate_updates_locks_through_the_pip_compile_manager(self) -> None:
         data = cast(dict[str, Any], json.loads(RENOVATE.read_text()))
@@ -132,23 +152,26 @@ class PythonLockTests(unittest.TestCase):
                 self.assertEqual(recorded_command(lock), compile_argv(source))
 
     def test_verify_reports_a_version_mismatch_between_input_and_lock(self) -> None:
-        source = LOCK_ROOT / "ci-test.in"
-        temporary = LOCK_ROOT / "mismatch-test.txt"
-        try:
-            content = (LOCK_ROOT / "ci-test.txt").read_text(encoding="utf-8")
-            temporary.write_text(
-                content.replace("pytest==9.1.1", "pytest==9.0.0", 1),
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "ci-test.in"
+            source.write_bytes((LOCK_ROOT / "ci-test.in").read_bytes())
+            current = parse_lock(LOCK_ROOT / "ci-test.txt")["pytest"][0]
+            lock = root / "mismatch-test.txt"
+            lock.write_text(
+                (LOCK_ROOT / "ci-test.txt")
+                .read_text(encoding="utf-8")
+                .replace(f"pytest=={current}", "pytest==0.0.0", 1),
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(LockError, "does not match"):
-                verify_pair(source, temporary)
-        finally:
-            temporary.unlink(missing_ok=True)
+                verify_pair(source, lock)
 
     def test_verify_reports_a_header_command_renovate_could_not_rerun(self) -> None:
-        source = LOCK_ROOT / "ci-test.in"
-        temporary = LOCK_ROOT / "header-test.txt"
-        try:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "ci-test.in"
+            source.write_bytes((LOCK_ROOT / "ci-test.in").read_bytes())
             lines = (LOCK_ROOT / "ci-test.txt").read_text(encoding="utf-8").splitlines()
             # Same locked packages, but without --python-version: Renovate
             # would run this command with a different Python resolution.
@@ -157,39 +180,87 @@ class PythonLockTests(unittest.TestCase):
                 " --output-file=requirements/python/ci-test.txt"
                 " requirements/python/ci-test.in"
             )
-            temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            lock = root / "header-test.txt"
+            lock.write_text("\n".join(lines) + "\n", encoding="utf-8")
             with self.assertRaisesRegex(LockError, "recorded command"):
-                verify_pair(source, temporary)
-        finally:
-            temporary.unlink(missing_ok=True)
+                verify_pair(source, lock)
 
-    def test_verify_reports_a_changed_hash_set(self) -> None:
-        # Offline proof that the repository hash check compares each locked
-        # hash set with an independent source (in CI: the public PyPI release
-        # files), not just the lock's own structure.
+    def test_verify_pair_requires_resolver_provenance_for_extra_packages(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "ci-test.in"
+            source.write_bytes((LOCK_ROOT / "ci-test.in").read_bytes())
+            content = (LOCK_ROOT / "ci-test.txt").read_text(encoding="utf-8")
+
+            solver_chosen = root / "solver-chosen.txt"
+            solver_chosen.write_text(
+                content
+                + "zzz-extra==1.0.0 \\\n"
+                + f"    --hash=sha256:{'a' * 64}\n"
+                + "    # via pytest\n",
+                encoding="utf-8",
+            )
+            verify_pair(source, solver_chosen)
+
+            resolver_less = root / "resolver-less.txt"
+            resolver_less.write_text(
+                content
+                + "zzz-extra==1.0.0 \\\n"
+                + f"    --hash=sha256:{'a' * 64}\n"
+                + "    # via -r requirements/python/ci-test.in\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(LockError, "resolver package"):
+                verify_pair(source, resolver_less)
+
+    def test_verify_hashes_allows_added_files_but_rejects_unknown_digests(
+        self,
+    ) -> None:
+        # Offline proof that the hash check allows extra public PyPI files
+        # (including yanked files) but rejects a locked digest that no file of
+        # the exact release version provides.
         locked: dict[tuple[str, str], tuple[str, ...]] = {}
         for path in sorted(LOCK_ROOT.glob("*.txt")):
             for name, (version, hashes) in parse_lock(path).items():
                 locked[(name, version)] = hashes
+
+        def exact(requirement: Requirement) -> list[str]:
+            return list(locked[(requirement.normalized_name, requirement.version)])
+
+        def with_added_file(requirement: Requirement) -> list[str]:
+            return exact(requirement) + ["e" * 64]
+
+        verify_hashes(with_added_file)
+
         tampered = {"done": False}
 
-        def lookup(requirement: object) -> list[str]:
-            name = getattr(requirement, "normalized_name")
-            version = getattr(requirement, "version")
-            hashes = list(locked[(name, version)])
-            if name == "pytest" and not tampered["done"]:
+        def unknown_digest(requirement: Requirement) -> list[str]:
+            hashes = exact(requirement)
+            if requirement.normalized_name == "pytest" and not tampered["done"]:
                 tampered["done"] = True
                 hashes[0] = "0" * 64
             return hashes
 
-        verify_hashes(
-            lambda requirement: list(
-                locked[(requirement.normalized_name, requirement.version)]
-            )
-        )
         with self.assertRaisesRegex(LockError, "hashes do not match"):
-            verify_hashes(lookup)
+            verify_hashes(unknown_digest)
         self.assertTrue(tampered["done"])
+
+    def test_release_hashes_includes_yanked_files_for_exact_version(self) -> None:
+        payload = {
+            "urls": [
+                {"digests": {"sha256": "a" * 64}, "yanked": False},
+                {"digests": {"sha256": "b" * 64}, "yanked": "superseded"},
+            ]
+        }
+        with mock.patch(
+            "scripts.generate_python_locks.pypi_json", return_value=payload
+        ):
+            self.assertEqual(
+                release_hashes(Requirement("demo", "1.0.0")),
+                ["a" * 64, "b" * 64],
+            )
 
     def test_workflow_hash_verification_compares_against_pypi(self) -> None:
         text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
@@ -204,10 +275,15 @@ class PythonLockTests(unittest.TestCase):
             self.assertIn("pip check", text, workflow)
         embedded = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         # The PlatformIO environment deliberately lacks its web/server stack;
-        # pip check must still fail for anything besides those known gaps.
+        # pip check must still fail for anything besides those known gaps, while
+        # a future complete closure reporting no problems also succeeds. The
+        # tolerated package names come from one job-level definition.
+        self.assertIn("No broken requirements found.", embedded)
         self.assertIn(
-            "requires (starlette|uvicorn|wsproto), which is not installed",
-            embedded,
+            "PLATFORMIO_ABSENT_PACKAGES: starlette uvicorn wsproto", embedded
+        )
+        self.assertIn(
+            'requires (${absent_regex}), which is not installed', embedded
         )
 
     def test_latest_report_is_read_only_grouped_and_deduplicated(self) -> None:

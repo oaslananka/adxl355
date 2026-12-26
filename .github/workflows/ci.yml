@@ -438,6 +438,11 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    env:
+      # The deliberately absent PlatformIO web/server stack (see
+      # docs/security/supply-chain.md). Both the pip check filter and the
+      # dependency-boundary check use this single list.
+      PLATFORMIO_ABSENT_PACKAGES: starlette uvicorn wsproto
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -455,15 +460,18 @@ jobs:
       - name: Check locked PlatformIO environment
         # The web/server stack is deliberately absent (see
         # docs/security/supply-chain.md); pip check must fail on anything else.
+        # A future full PlatformIO closure that reports no broken requirements
+        # also succeeds.
         run: |
-          unexpected="$(python -m pip check 2>&1 | grep -vE '^platformio [0-9.]+ requires (starlette|uvicorn|wsproto), which is not installed\.$' || true)"
+          absent_regex="$(printf '%s' "$PLATFORMIO_ABSENT_PACKAGES" | sed 's/ /|/g')"
+          unexpected="$(python -m pip check 2>&1 | grep -vxF 'No broken requirements found.' | grep -vE "^platformio [0-9.]+ requires (${absent_regex}), which is not installed\.$" || true)"
           if [ -n "$unexpected" ]; then
             printf '%s\n' "$unexpected"
             exit 1
           fi
       - name: Verify command-scoped PlatformIO dependency boundary
         run: |
-          python -c 'import importlib.metadata as m, importlib.util as u; r="\n".join(m.requires("platformio") or []); e={"starlette":"starlette<0.53,>=0.19","uvicorn":"uvicorn<0.41,>=0.16","wsproto":"wsproto==1.*"}; [(d in r and u.find_spec(p) is None) or (_ for _ in ()).throw(AssertionError(p)) for p,d in e.items()]'
+          python -c 'import importlib.metadata as m, importlib.util as u, os; r="\n".join(m.requires("platformio") or []); e=os.environ["PLATFORMIO_ABSENT_PACKAGES"].split(); [(p in r and u.find_spec(p) is None) or (_ for _ in ()).throw(AssertionError(p)) for p in e]'
           pio --version
       - name: Verify Arduino library package contents
         env:

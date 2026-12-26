@@ -8,6 +8,8 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 AUDIT = WORKFLOWS / "dependency-audit.yml"
@@ -27,8 +29,16 @@ def load_yaml(path: Path) -> dict[str, Any]:
 
 class DependencyAuditTests(unittest.TestCase):
     def test_pytest_security_floor_is_reviewed_and_hash_locked(self) -> None:
-        self.assertIn("pytest==9.1.1", CI_TEST_INPUT.read_text(encoding="utf-8"))
-        self.assertIn("pytest==9.1.1", CI_TEST_LOCK.read_text(encoding="utf-8"))
+        floor = (9, 1, 1)
+        inputs = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(CI_TEST_INPUT)
+        }
+        locked = parse_lock(CI_TEST_LOCK)
+        self.assertIn("pytest", inputs)
+        self.assertEqual(locked["pytest"][0], inputs["pytest"])
+        version = tuple(int(part) for part in inputs["pytest"].split(".")[:3])
+        self.assertGreaterEqual(version, floor)
         self.assertNotIn("pytest==8.4.2", CI_TEST_INPUT.read_text(encoding="utf-8"))
 
     def test_dependency_review_blocks_moderate_runtime_and_development_risk(

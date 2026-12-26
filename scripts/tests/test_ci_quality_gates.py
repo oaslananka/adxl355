@@ -6,6 +6,8 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github/workflows/ci.yml"
 PYTHON_LOCK_ROOT = REPO_ROOT / "requirements/python"
@@ -85,10 +87,14 @@ class CiQualityGateTests(unittest.TestCase):
         )
         self.assertIn("requirements/python/ci-test.txt", commands)
         self.assertIn("requirements/python/ci-quality.txt", commands)
-        quality_lock = (PYTHON_LOCK_ROOT / "ci-quality.txt").read_text()
-        self.assertIn("setuptools==84.2.1", quality_lock)
-        self.assertIn("ruff==0.15.22", quality_lock)
-        self.assertIn("mypy==1.20.2", quality_lock)
+        quality_inputs = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(PYTHON_LOCK_ROOT / "ci-quality.in")
+        }
+        quality_lock = parse_lock(PYTHON_LOCK_ROOT / "ci-quality.txt")
+        for tool in ("setuptools", "ruff", "mypy"):
+            self.assertIn(tool, quality_inputs)
+            self.assertEqual(quality_lock[tool][0], quality_inputs[tool])
         self.assertIn("ruff check", commands)
         self.assertIn("mypy src examples", commands)
         self.assertIn("python -m build --no-isolation", commands)

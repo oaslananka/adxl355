@@ -6,6 +6,8 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github/workflows/ci.yml"
@@ -77,9 +79,14 @@ class VectorGateWorkflowTests(unittest.TestCase):
         self.assertIn("--no-build-isolation --no-deps -e ./python", commands)
         self.assertIn("requirements/python/consistency.txt", commands)
         self.assertIn("--require-hashes", commands)
-        lock = CONSISTENCY_LOCK.read_text().lower()
-        self.assertIn("pytest==9.1.1", lock)
-        self.assertIn("pyyaml==6.0.3", lock)
+        sources = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(CONSISTENCY_LOCK.with_suffix(".in"))
+        }
+        lock = parse_lock(CONSISTENCY_LOCK)
+        for dependency in ("pytest", "pyyaml"):
+            self.assertIn(dependency, sources)
+            self.assertEqual(lock[dependency][0], sources[dependency])
         self.assertNotIn("./python[dev]", commands)
 
 

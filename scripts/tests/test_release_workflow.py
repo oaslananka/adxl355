@@ -7,6 +7,8 @@ from typing import Any, cast
 
 import yaml
 
+from scripts.generate_python_locks import parse_input, parse_lock
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RELEASE_WORKFLOW = REPO_ROOT / ".github/workflows/release.yml"
 RELEASE_LOCK = REPO_ROOT / "requirements/python/release.txt"
@@ -95,7 +97,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("requirements/python/release.txt", text)
         self.assertIn("--require-hashes", text)
         self.assertIn("python -m build --no-isolation", text)
-        self.assertIn("build==1.5.0", RELEASE_LOCK.read_text())
+        release_inputs = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(RELEASE_LOCK.with_suffix(".in"))
+        }
+        self.assertIn("build", release_inputs)
+        self.assertEqual(parse_lock(RELEASE_LOCK)["build"][0], release_inputs["build"])
         self.assertIn("npm ci --ignore-scripts", text)
         preflight_commands = "\n".join(
             str(step.get("run", ""))
