@@ -133,11 +133,15 @@ void test_raw_to_g() {
 
 void test_probe() {
     auto bus = std::make_unique<MockBus>();
+    bus->regs[ADXL355_REG_RANGE] = ADXL355_RANGE_8G;
+    bus->setRawX(256410); /* 4.0 g at the 8g scale, 1.0 g at the 2g scale */
     adxl355::Device dev(std::move(bus));
 
     try {
         dev.probe();
-        TEST(true, "probe succeeded");
+        const auto accel = dev.readG();
+        TEST(std::fabs(accel.x - 4.0F) < 0.001F,
+             "probe synchronizes the detected range into conversions");
     } catch (...) {
         TEST(false, "probe failed");
     }
@@ -284,12 +288,14 @@ void test_cpp_short_read_throws_bus_error() {
     adxl355::Device dev(std::move(bus));
     dev.probe();
     mock->short_read_length = 8U;
+    const size_t reads_before = mock->read_count;
 
     try {
         (void)dev.readRaw();
         TEST(false, "TR-9 truncated read should throw BusError");
     } catch (const adxl355::BusError &) {
-        TEST(true, "C++ wrapper maps short reads to BusError");
+        TEST(mock->read_count == reads_before + 1U,
+             "C++ wrapper rejects the truncated read as BusError");
     }
 }
 
@@ -330,13 +336,15 @@ void test_extended_read_and_control_api() {
 
 void test_probe_rejects_bad_identity_and_invalid_range() {
     auto bad_bus = std::make_unique<MockBus>();
+    auto *bad_mock = bad_bus.get();
     bad_bus->regs[ADXL355_REG_PARTID] = 0x00U;
     adxl355::Device invalid(std::move(bad_bus));
     try {
         invalid.probe();
         TEST(false, "C++ bad part ID should throw");
     } catch (const adxl355::DeviceNotFoundError &) {
-        TEST(true, "C++ invalid identity maps to DeviceNotFoundError");
+        TEST(bad_mock->read_count == 3U,
+             "C++ invalid identity maps to DeviceNotFoundError after identity reads");
     }
 
     auto bus = std::make_unique<MockBus>();
