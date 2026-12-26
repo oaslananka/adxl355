@@ -83,10 +83,12 @@ uvx --from 'coverage==7.10.7' coverage report -m
 (cd go && go test ./... -coverprofile=/tmp/adxl355-go-cover.out)
 
 # Node.js: install V8 coverage provider ephemerally (no manifest/lock write).
-# Run from repository root; the provider version must match Vitest 5.0.5.
+# Run from repository root; the provider version must match the Vitest version
+# pinned in node/package.json.
 (cd node && npm ci --ignore-scripts --no-audit --no-fund && \
+  VITEST_VERSION="$(node -p "require('./package.json').devDependencies.vitest")" && \
   npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund \
-    @vitest/coverage-v8@5.0.5 && \
+    "@vitest/coverage-v8@$VITEST_VERSION" && \
   npx --no-install vitest run --coverage --coverage.provider=v8 \
     --coverage.include='src/**/*.ts' --coverage.reporter=text \
     --coverage.reporter=json-summary \
@@ -198,8 +200,9 @@ bash scripts/check_reproducible_builds.sh --components c python rust npm
 ```
 
 The script sets `SOURCE_DATE_EPOCH` from the Git commit, `TZ=UTC` and `LC_ALL=C`.
-It uses GCC/CMake Release for the C static library, pinned Python `build==1.5.0`
-and `setuptools==84.1.0` for the wheel/sdist, Cargo's locked Rust manifest,
+It uses GCC/CMake Release for the C static library, the pinned Python `build` and
+`setuptools` versions recorded in `scripts/check_reproducible_builds.sh` for the
+wheel/sdist, Cargo's locked Rust manifest,
 and the pinned npm lockfile/TypeScript toolchain. Python sdist's generated tar/gzip
 metadata is normalized with `scripts/normalize_sdist.py` before checksum or
 attestation, preserving the original source bytes. The release workflow also

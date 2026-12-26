@@ -62,9 +62,9 @@ of every Go module move together. Major updates open once a month, one PR each,
 after fourteen days on the registry. Node.js and pnpm majors are not opened
 automatically because they are planned runtime upgrades, and neither are
 `@types/node` majors: the types describe the API of one Node.js release, while
-`node/package.json` allows Node.js 22 and later, so a major bump could type-check
-code against functions the runtime does not have. The lockfile refresh
-runs monthly, and security advisory PRs open at any time.
+`node/package.json` allows Node.js 22 or >= 24 (Node.js 23 is excluded), so a
+major bump could type-check code against functions the runtime does not have.
+The lockfile refresh runs monthly, and security advisory PRs open at any time.
 
 Renovate enables GitHub auto-merge on its PRs. GitHub merges a PR only when the
 required `Tests`, `Dependency Audit`, `dependency-review`, and CodeQL checks pass
@@ -95,7 +95,8 @@ self-hosted HIL workflow are installed from reviewed files below
 `requirements/python/` with `pip --require-hashes`. Separate lock groups reflect
 the actual trust and runtime boundaries: the Python test matrix, Python 3.12
 quality/build tools, Python 3.11 cross-language verification, Python 3.11 release
-builds, HIL build tooling, and SPI/I2C adapters.
+builds, HIL build tooling, SPI/I2C adapters, and the command-scoped PlatformIO
+tooling.
 
 Each `.in` file is a small, sorted list of exact direct tool pins only.
 The resolver selects transitive packages, including Python-version marker
@@ -107,8 +108,10 @@ PlatformIO exclusions). It rejects ranges, direct URLs, alternate indexes,
 trusted hosts, credentials, duplicates, and unsorted inputs before compiling.
 Generated `.txt` files contain no timestamp, index URL, or environment-specific
 secret, and each header records the exact `uv pip compile` command that produced
-it. Workflows ignore host pip configuration and explicitly use only
-`https://pypi.org/simple`, so an inherited mirror or extra index cannot silently
+it. The CI, HIL, and release workflows ignore host pip configuration
+(`PIP_CONFIG_FILE=/dev/null`, empty `PIP_EXTRA_INDEX_URL`) and explicitly use
+only `https://pypi.org/simple`, and every workflow lock install uses
+`--require-hashes`, so an inherited mirror or extra index cannot silently
 supply a different file.
 
 Check public PyPI for newer versions, then regenerate only after reviewing the
@@ -192,18 +195,20 @@ distributed as a source archive; HIL installs the locked build tools first, then
 installs the hash-verified adapter with `--no-build-isolation --no-deps`.
 
 The PlatformIO lock is a second, command-scoped exception to a full upstream
-runtime closure. PlatformIO Core 6.1.19 declares `starlette<0.53`, `uvicorn<0.41`,
-and `wsproto==1.*` for its web/server features. Starlette versions below 1.1.0 are
-affected by [GHSA-wqp7-x3pw-xc5r](https://github.com/advisories/GHSA-wqp7-x3pw-xc5r),
-and versions below 1.3.1 are affected by
-[GHSA-82w8-qh3p-5jfq](https://github.com/advisories/GHSA-82w8-qh3p-5jfq), so no
-patched Starlette release satisfies PlatformIO's declared range. The required CI
-job therefore installs a reviewed command-scoped closure only for `pio --version`,
-`pio pkg pack`, and `pio run`. It explicitly verifies that Starlette, Uvicorn,
-wsproto, AnyIO, and h11 are absent. PlatformIO Home, web/server, remote-agent, and
-other commands outside that tested surface are not supported by this environment.
-A future PlatformIO release may restore a full dependency closure only after its
-metadata permits patched packages and the same package/build tests pass.
+runtime closure. The PlatformIO Core version pinned in
+`requirements/python/platformio.in` declares web/server dependencies that the
+tested commands never use, so the lock deliberately omits starlette, uvicorn,
+wsproto, anyio, h11, and typing-extensions (the `platformio` entry of the
+`COMPILE_ARGS` table in `scripts/generate_python_locks.py`). The required CI
+job therefore installs a reviewed command-scoped closure and tests only
+`pio --version`, `pio pkg pack`, and `pio run`. It verifies through the
+`PLATFORMIO_ABSENT_PACKAGES` list in `.github/workflows/ci.yml` that the
+declared-but-omitted starlette, uvicorn, and wsproto stay absent, and the
+embedded lock test requires starlette, uvicorn, wsproto, anyio, and h11 to
+stay out of the lock. PlatformIO Home, web/server, remote-agent, and other
+commands outside that tested surface are not supported by this environment.
+A future PlatformIO release may restore a full dependency closure only after
+the same package/build tests pass.
 
 Repository-local editable installs and locally built wheel smoke tests are not
 external downloads; they remain separate, dependency-free, and use

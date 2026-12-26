@@ -245,7 +245,7 @@ and compiles `embedded/platformio/uno` with exceptions disabled.
 The fixture pins `atmelavr@5.3.0`, Arduino Uno, and the Arduino framework. It proves
 package layout, the thin Mode 0 SPI adapter, AVR C++11 compatibility, and reuse of
 the authoritative C core. Its reviewed PlatformIO environment deliberately
-omits the vulnerable web/server dependency stack and supports only version, pack,
+omits the web/server dependency stack and supports only version, pack,
 and build commands. It does not access the Raspberry Pi HIL runner, secrets, or
 physical hardware, and it does not claim compatibility for unbuilt boards,
 frameworks, PlatformIO Home, or remote/server commands.
@@ -385,15 +385,16 @@ and investigate the workflow/context mismatch without bypassing CI.
 ## Verified native build matrix
 
 The portable C and C++ surfaces are required to build, test, install, and pass
-downstream CMake consumer smoke checks on these GitHub-hosted environments:
+downstream CMake consumer smoke checks on these GitHub-hosted environments (the
+runner labels configured in `.github/workflows/ci.yml`):
 
 | Environment | Compiler / architecture | Verification |
 |---|---|---|
-| Ubuntu 24.04 x64 | GCC | warnings, ASan/UBSan, unit tests, install/export |
-| Ubuntu 24.04 x64 | Clang | warnings, ASan/UBSan, unit tests, install/export |
-| Ubuntu 24.04 ARM64 | GCC / AArch64 | native unit tests and install/export |
-| macOS 15 ARM64 | AppleClang | native unit tests and install/export |
-| Windows Server 2025 x64 | MSVC | native unit tests and install/export |
+| Linux x64 (`ubuntu-latest`) | GCC | warnings, ASan/UBSan, unit tests, install/export |
+| Linux x64 (`ubuntu-26.04`) | Clang | warnings, ASan/UBSan, unit tests, install/export |
+| Linux ARM64 (`ubuntu-26.04-arm`) | GCC / AArch64 | native unit tests and install/export |
+| macOS ARM64 (`macos-26`) | AppleClang | native unit tests and install/export |
+| Windows x64 (`windows-2025`) | MSVC | native unit tests and install/export |
 
 The Linux `spidev` example is built only when `CMAKE_SYSTEM_NAME` is `Linux`.
 Platform jobs validate portable library behavior; they are not physical sensor
