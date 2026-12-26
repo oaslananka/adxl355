@@ -451,6 +451,8 @@ jobs:
         run: |
           python -c 'import importlib.metadata as m, importlib.util as u; r="\n".join(m.requires("platformio") or []); e={"starlette":"starlette<0.53,>=0.19","uvicorn":"uvicorn<0.41,>=0.16","wsproto":"wsproto==1.*"}; [(d in r and u.find_spec(p) is None) or (_ for _ in ()).throw(AssertionError(p)) for p,d in e.items()]'
           pio --version
+      - name: Test the retry helper
+        run: bash scripts/tests/test_retry.sh
       - name: Verify Arduino library package contents
         env:
           PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio

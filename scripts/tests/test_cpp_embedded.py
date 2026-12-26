@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, cast
@@ -21,7 +18,6 @@ ARDUINO_ADAPTER = (
 )
 PLATFORMIO_INI = REPO_ROOT / "embedded" / "platformio" / "uno" / "platformio.ini"
 LIBRARY_JSON = REPO_ROOT / "library.json"
-RETRY_SCRIPT = REPO_ROOT / "scripts" / "retry.sh"
 RETRY_PREFIX = 'scripts/retry.sh --attempts 4 --pauses "5 15 30" --'
 
 
@@ -134,6 +130,21 @@ class CppEmbeddedTests(unittest.TestCase):
             for step in embedded["steps"]
             if isinstance(step, dict)
         }
+        names = [
+            str(step.get("name", ""))
+            for step in embedded["steps"]
+            if isinstance(step, dict)
+        ]
+        self.assertIn("Test the retry helper", names)
+        self.assertLess(
+            names.index("Test the retry helper"),
+            names.index("Verify Arduino library package contents"),
+        )
+        self.assertEqual(
+            str(steps["Test the retry helper"]["run"]).strip(),
+            "bash scripts/tests/test_retry.sh",
+        )
+
         pack = str(steps["Verify Arduino library package contents"]["run"])
         install = str(steps["Install PlatformIO packages for Uno fixture"]["run"])
         compile_once = str(steps["Compile exception-free Arduino Uno fixture"]["run"])
@@ -184,81 +195,6 @@ class CppEmbeddedTests(unittest.TestCase):
         for step in embedded["steps"]:
             self.assertNotIn("continue-on-error", step)
 
-
-class RetryScriptTests(unittest.TestCase):
-    """Behaviour of scripts/retry.sh itself, without real pauses."""
-
-    @staticmethod
-    def run_retry(
-        command: list[str], *, attempts: int, pauses: str
-    ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [
-                str(RETRY_SCRIPT),
-                "--attempts",
-                str(attempts),
-                "--pauses",
-                pauses,
-                "--",
-                *command,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-    def test_command_that_fails_twice_then_succeeds_exits_zero(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            counter = Path(temp) / "attempts.txt"
-            probe = (
-                'n=0; if [ -f "$1" ]; then n=$(cat "$1"); fi; '
-                'n=$((n + 1)); printf "%s" "$n" > "$1"; '
-                '[ "$n" -ge 3 ]'
-            )
-            result = self.run_retry(
-                ["sh", "-c", probe, "probe", str(counter)],
-                attempts=4,
-                pauses="0 0 0",
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(counter.read_text(), "3")
-            self.assertIn("attempt 1 of 4 failed", result.stderr)
-            self.assertIn("attempt 2 of 4 failed", result.stderr)
-
-    def test_command_that_never_succeeds_keeps_its_exit_status(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            counter = Path(temp) / "attempts.txt"
-            result = self.run_retry(
-                ["sh", "-c", 'printf x >> "$1"; exit 42', "probe", str(counter)],
-                attempts=3,
-                pauses="0 0",
-            )
-            self.assertEqual(result.returncode, 42)
-            # Exactly the configured number of attempts, no more, no less.
-            self.assertEqual(counter.read_text(), "xxx")
-            for attempt in (1, 2, 3):
-                self.assertIn(f"attempt {attempt} of 3 failed", result.stderr)
-
-    def test_arguments_with_spaces_arrive_unchanged(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            output = Path(temp) / "argv.txt"
-            result = self.run_retry(
-                [
-                    sys.executable,
-                    "-c",
-                    "import pathlib, sys; "
-                    "pathlib.Path(sys.argv[1]).write_text('\\n'.join(sys.argv[2:]))",
-                    str(output),
-                    "two words",
-                    "three four",
-                ],
-                attempts=1,
-                pauses="",
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(
-                output.read_text().splitlines(), ["two words", "three four"]
-            )
 
 
 if __name__ == "__main__":
