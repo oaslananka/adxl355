@@ -1,14 +1,14 @@
 # ADXL355 Register Map
 
-> **Status**: Mirrors the shared specification (`spec/adxl355.registers.yaml` and `spec/adxl355.constants.yaml`).
+> **Status**: Preliminary — register values need datasheet verification.
 
 ## Register Table
 
 | Addr | Name | Type | Default | Description |
 |------|------|------|---------|-------------|
-| 0x00 | DEVID_AD | R | 0xAD | Analog Devices device ID (expected: 0xAD) |
-| 0x01 | DEVID_MST | R | 0x1D | MEMS sensor ID (expected: 0x1D) |
-| 0x02 | PARTID | R | 0xED | Part ID (expected: 0xED) |
+| 0x00 | DEVID_AD | R | — | Analog Devices device ID (expected: 0xAD) |
+| 0x01 | DEVID_MST | R | — | MEMS sensor ID (expected: 0x1D) |
+| 0x02 | PARTID | R | — | Part ID (expected: 0xED) |
 | 0x03 | REVID | R | — | Revision ID |
 | 0x04 | STATUS | R | — | Status register (see below) |
 | 0x05 | FIFO_ENTRIES | R | — | FIFO entry count |
@@ -34,7 +34,7 @@
 | 0x25 | ACT_THRESH_H | R/W | 0x00 | Activity threshold high |
 | 0x26 | ACT_THRESH_L | R/W | 0x00 | Activity threshold low |
 | 0x27 | ACT_COUNT | R/W | 0x00 | Activity count |
-| 0x28 | FILTER | R/W | 0x00 | Filter and output data rate control |
+| 0x28 | FILTER | R/W | — | Filter / ODR control |
 | 0x29 | FIFO_SAMPLES | R/W | 0x00 | FIFO sample threshold |
 | 0x2A | INT_MAP | R/W | 0x00 | Interrupt mapping |
 | 0x2B | SYNC | R/W | 0x00 | External sync control |
@@ -56,41 +56,32 @@ Command and payload bytes must be sent as one transaction with chip select
 asserted for the complete transfer. For example, reading `XDATA3` (`0x08`)
 starts with `0x11`, while writing `POWER_CTL` (`0x2D`) starts with `0x5A`.
 
-## I2C Addresses
-
-The ADXL355 supports only the two documented 7-bit addresses: `0x1D`
-(`I2C_DEFAULT_ADDR`) and `0x53` (`I2C_ALTERNATE_ADDR`). Any other address is
-rejected.
-
 ## Status Register (0x04)
 
 | Bit | Name | Description |
 |-----|------|-------------|
-| 4 | NVM_BUSY | NVM ready (0 = ready) |
-| 3 | ACTIVITY | Activity detection status |
-| 2 | FIFO_OVR | FIFO overrun indicator |
-| 1 | FIFO_FULL | FIFO full indicator |
-| 0 | DATA_RDY | Data ready indicator |
-| 7:5 | RESERVED | Reserved, read as 0 |
-
-The FIFO entry count is held in the FIFO_ENTRIES register (0x05).
+| 7 | NVM_BUSY | NVM ready (0 = ready) |
+| 6 | ACTIVITY | Activity detection status |
+| 5 | FIFO_OVR | FIFO overrun indicator |
+| 4 | FIFO_FULL | FIFO full indicator |
+| 3 | DATA_RDY | Data ready indicator |
+| 2:0 | FIFO_ENTRY_COUNT | Number of FIFO entries (MSB bits) |
 
 ## Range Register (0x2C)
 
-| Bits | Name | Description |
-|------|------|-------------|
-| 7 | I2C_HS | I2C high-speed mode enable |
-| 6 | INT_POL | Interrupt polarity (0 = active low, 1 = active high) |
-| 5:2 | RESERVED | Reserved, do not modify |
-| 1:0 | RANGE_SEL | Acceleration range: 0x01 = ±2g, 0x02 = ±4g, 0x03 = ±8g (reset default ±2g) |
+| Bits | Value | Description |
+|------|-------|-------------|
+| 1:0 | 00 | Reserved |
+| 1:0 | 01 | ±2g (reset default) |
+| 1:0 | 10 | ±4g |
+| 1:0 | 11 | ±8g |
 
 ## Filter Register (0x28)
 
 | Bits | Field | Description |
 |------|-------|-------------|
-| 6:4 | HPF_CORNER | High-pass filter corner frequency selection (see below) |
-| 3:0 | ODR_LPF | Output data rate and low-pass filter corner (see below) |
-| 7 | RESERVED | Reserved, do not modify |
+| 7:4 | ODR | Output data rate (see below) |
+| 3:0 | LPF_3DB | Low-pass filter 3dB corner |
 
 ### ODR Values
 
@@ -108,18 +99,6 @@ The FIFO entry count is held in the FIFO_ENTRIES register (0x05).
 | 9 | 7.813 Hz |
 | 10 | 3.906 Hz |
 
-### HPF_CORNER Values
-
-| Value | Selection |
-|-------|-----------|
-| 0 | HPF_OFF (default) |
-| 1 | 24.7e-4 × ODR |
-| 2 | 6.2084e-4 × ODR |
-| 3 | 1.5545e-4 × ODR |
-| 4 | 0.3862e-4 × ODR |
-| 5 | 0.0954e-4 × ODR |
-| 6 | 0.0238e-4 × ODR |
-
 ## Temperature Registers (0x06–0x07)
 
 `TEMP2[3:0]` contains raw temperature bits 11:8 and `TEMP1[7:0]`
@@ -135,32 +114,26 @@ Nominal conversion:
 
 ## Power Control Register (0x2D)
 
-| Bit | Name | Description |
-|-----|------|-------------|
-| 0 | MODE | Operating mode (1 = standby, 0 = measurement) |
-| 1 | TEMP_OFF | Temperature sensor disable (1 = disable temperature sensor) |
-| 2 | DRDY_OFF | Data ready pin disable (1 = disable DRDY pin) |
-| 7:3 | RESERVED | Reserved, do not modify |
-
-The register default is 0x01, which selects standby mode.
+| Bit | Value | Description |
+|-----|-------|-------------|
+| 0 | 0 | Standby mode |
+| 0 | 1 | Measurement mode (default) |
 
 ## Datasheet Verification
 
-The register addresses, identity values, reset command, status bit definitions,
-power mode encoding, filter field bit positions, range encoding, scale factors,
-temperature conversion, SPI protocol, and I2C address options follow the shared
-specification in `spec/adxl355.registers.yaml` and
-`spec/adxl355.constants.yaml`.
+The following fields have **not** been verified against the official ADXL355 datasheet:
 
-- [x] All register addresses
-- [x] Expected DEVID_AD value (0xAD)
-- [x] Expected DEVID_MST value (0x1D)
-- [x] Expected PARTID value (0xED)
-- [x] Reset command value (0x52)
+- [ ] All register addresses
+- [ ] Expected DEVID_AD value (0xAD)
+- [ ] Expected DEVID_MST value (0x1D)
+- [ ] Expected PARTID value (0xED)
+- [ ] Reset command value (0x52)
 - [x] Range register default (`RANGE[1:0] = 0b01` = ±2g)
-- [x] Scale factors (3.9, 7.8, 15.6 µg/LSB)
+- [ ] Scale factors (3.9, 7.8, 15.6 µg/LSB)
 - [x] Temperature bit layout, coherent-read strategy, and nominal conversion formula
 - [x] SPI Mode 0 and read/write command format
-- [x] I2C address options (0x1D and 0x53)
-- [x] Status register bit definitions
-- [x] Filter register ODR/LPF field bit positions
+- [x] I2C address options
+- [ ] Status register bit definitions
+- [ ] Filter register ODR/LPF field bit positions
+
+Verify each against the official datasheet before the 1.0.0 release.

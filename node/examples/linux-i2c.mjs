@@ -4,11 +4,14 @@ import {
   collectBoundedSamples,
   enterMeasurementAndSettle,
   parseIntegerFlag,
-  parseLinuxI2cOptions,
   summarize,
 } from "./common.mjs";
 
-const options = parseLinuxI2cOptions();
+const options = {
+  busNumber: parseIntegerFlag("bus", 1),
+  address: parseIntegerFlag("address", 0x1d, { min: 0, max: 0x7f }),
+  busHz: parseIntegerFlag("bus-hz", 100_000, { min: 100_000, max: 3_400_000 }),
+};
 const sampleCount = parseIntegerFlag("samples", 32, { min: 1, max: 1000 });
 const timeoutMs = parseIntegerFlag("timeout-ms", 5000, { min: 100, max: 60_000 });
 

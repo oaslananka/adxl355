@@ -6,13 +6,21 @@ Typed ESM support for the Analog Devices ADXL355 with a transport-agnostic API.
 import { ADXL355, PowerMode, Range } from "@oaslananka/adxl355";
 import type { Transport } from "@oaslananka/adxl355";
 
-// Stand-in transport for the core API example: reads return exactly the
-// requested number of bytes.
+// Stand-in transport for the core API example: a small register array that
+// returns exactly the requested number of bytes on every read.
+const registers = new Uint8Array(128);
+registers[0x00] = 0xad; // DEVID_AD
+registers[0x01] = 0x1d; // DEVID_MST
+registers[0x02] = 0xed; // PARTID
+registers[0x2c] = 0x01; // RANGE: ±2 g
+
 const transport: Transport = {
-  async readRegister(_reg: number, length: number): Promise<Uint8Array> {
-    return new Uint8Array(length);
+  async readRegister(reg: number, length: number): Promise<Uint8Array> {
+    return registers.slice(reg, reg + length);
   },
-  async writeRegister(_reg: number, _data: Uint8Array): Promise<void> {},
+  async writeRegister(reg: number, data: Uint8Array): Promise<void> {
+    registers.set(data, reg);
+  },
 };
 
 const device = new ADXL355(transport);
@@ -24,8 +32,9 @@ console.log(await device.readAccelerationG());
 
 A transport must return exactly the requested read length or reject. See the
 repository root documentation for the lifecycle and hardware contracts. The core
-example uses a minimal stand-in transport with zeroed register reads; the Linux
-adapter transports below are the hardware entry points.
+example uses a minimal stand-in transport over a 128-byte register array with
+the device identity and a valid range preset, so it runs without hardware; the
+Linux adapter transports below are the hardware entry points.
 
 
 ## Optional Linux SPI and I2C adapters
