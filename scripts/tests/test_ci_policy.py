@@ -66,8 +66,20 @@ class GoModuleScanTests(unittest.TestCase):
             (workflows / "ci.yml").write_text(
                 "jobs:\n"
                 "  go:\n"
+                "    strategy:\n"
+                "      matrix:\n"
+                '        go: ["1.27.0"]\n'
                 "    steps:\n"
                 f"      - uses: actions/setup-go@{'a' * 40}\n"
+                "        with:\n"
+                "          go-version: ${{ matrix.go }}\n",
+                encoding="utf-8",
+            )
+            (workflows / "release.yml").write_text(
+                "jobs:\n"
+                "  release:\n"
+                "    steps:\n"
+                f"      - uses: actions/setup-go@{'b' * 40}\n"
                 "        with:\n"
                 '          go-version: "1.27.0"\n',
                 encoding="utf-8",
@@ -77,8 +89,151 @@ class GoModuleScanTests(unittest.TestCase):
                 mock.patch.object(ci_policy, "REPO_ROOT", root),
                 mock.patch.object(ci_policy, "WORKFLOWS", workflows),
             ):
-                with self.assertRaises(AssertionError):
+                with self.assertRaisesRegex(
+                    AssertionError, "no go.mod with a go directive"
+                ):
                     ci_policy.assert_uniform_go_version(probe)
+
+
+class GoVersionPolicyTests(unittest.TestCase):
+    """One shared literal pin plus the Go job's ``matrix.go`` values are
+    the only Go versions any workflow may use; the oldest matrix value
+    must equal the ``go`` directive of ``go/go.mod``."""
+
+    SETUP_GO = f"      - uses: actions/setup-go@{'a' * 40}\n"
+
+    @staticmethod
+    def checkout(root: Path, workflows: dict[str, str]) -> Path:
+        (root / "go").mkdir(parents=True)
+        (root / "go" / "go.mod").write_text(
+            "module github.com/oaslananka/adxl355\n\ngo 1.26.0\n",
+            encoding="utf-8",
+        )
+        directory = root / ".github" / "workflows"
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, content in workflows.items():
+            (directory / name).write_text(content, encoding="utf-8")
+        return directory
+
+    @staticmethod
+    def pinned(version: str) -> str:
+        return (
+            "jobs:\n"
+            "  other:\n"
+            "    steps:\n"
+            f"{GoVersionPolicyTests.SETUP_GO}"
+            "        with:\n"
+            f'          go-version: "{version}"\n'
+        )
+
+    @staticmethod
+    def matrixed(versions: list[str]) -> str:
+        listed = ", ".join(f'"{version}"' for version in versions)
+        return (
+            "jobs:\n"
+            "  go:\n"
+            "    strategy:\n"
+            "      matrix:\n"
+            f"        go: [{listed}]\n"
+            "    steps:\n"
+            f"{GoVersionPolicyTests.SETUP_GO}"
+            "        with:\n"
+            "          go-version: ${{ matrix.go }}\n"
+        )
+
+    def run_rule(self, workflows: dict[str, str]) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "checkout"
+            directory = self.checkout(root, workflows)
+            probe = unittest.TestCase()
+            with (
+                mock.patch.object(ci_policy, "REPO_ROOT", root),
+                mock.patch.object(ci_policy, "WORKFLOWS", directory),
+            ):
+                return ci_policy.assert_uniform_go_version(probe)
+
+    def assert_rejected(self, workflows: dict[str, str], message: str) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "checkout"
+            directory = self.checkout(root, workflows)
+            probe = unittest.TestCase()
+            with (
+                mock.patch.object(ci_policy, "REPO_ROOT", root),
+                mock.patch.object(ci_policy, "WORKFLOWS", directory),
+            ):
+                with self.assertRaisesRegex(AssertionError, message):
+                    ci_policy.assert_uniform_go_version(probe)
+
+    def test_shared_pin_and_go_matrix_are_accepted(self) -> None:
+        # The current pin ("1.26") is shared by every other workflow and
+        # is itself one of the Go job's matrix values.
+        self.assertEqual(
+            self.run_rule(
+                {
+                    "ci.yml": self.matrixed(["1.26", "1.27"]),
+                    "release.yml": self.pinned("1.26"),
+                }
+            ),
+            "1.26",
+        )
+
+    def test_shared_pin_may_be_the_newest_matrix_value(self) -> None:
+        # After Renovate raises every literal pin to "1.27" the rule must
+        # still pass without any test edit: the pin stays inside the
+        # unchanged matrix and the oldest entry still floors go/go.mod.
+        self.assertEqual(
+            self.run_rule(
+                {
+                    "ci.yml": self.matrixed(["1.26", "1.27"]),
+                    "release.yml": self.pinned("1.27"),
+                }
+            ),
+            "1.27",
+        )
+
+    def test_pin_outside_the_matrix_is_rejected(self) -> None:
+        self.assert_rejected(
+            {
+                "ci.yml": self.matrixed(["1.26", "1.27"]),
+                "release.yml": self.pinned("1.28"),
+            },
+            "not one of the Go matrix versions",
+        )
+
+    def test_oldest_matrix_value_must_floor_go_mod_directive(self) -> None:
+        self.assert_rejected(
+            {
+                "ci.yml": self.matrixed(["1.27", "1.28"]),
+                "release.yml": self.pinned("1.27"),
+            },
+            "oldest Go matrix version 1.27 must equal the go 1.26.0 directive",
+        )
+
+    def test_third_version_outside_the_matrix_is_rejected(self) -> None:
+        self.assert_rejected(
+            {
+                "ci.yml": self.matrixed(["1.26", "1.27"]),
+                "release.yml": self.pinned("1.26"),
+                "coverage.yml": self.pinned("1.25"),
+            },
+            "one shared go-version",
+        )
+
+    def test_matrix_expression_without_a_matrix_is_rejected(self) -> None:
+        self.assert_rejected(
+            {
+                "ci.yml": (
+                    "jobs:\n"
+                    "  go:\n"
+                    "    steps:\n"
+                    f"{self.SETUP_GO}"
+                    "        with:\n"
+                    "          go-version: ${{ matrix.go }}\n"
+                ),
+                "release.yml": self.pinned("1.26"),
+            },
+            "strategy.matrix",
+        )
 
 
 class HostedRunnerArchitectureTests(unittest.TestCase):

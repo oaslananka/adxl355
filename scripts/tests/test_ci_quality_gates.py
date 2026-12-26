@@ -10,6 +10,7 @@ from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github/workflows/ci.yml"
+PYTHON_PYPROJECT = REPO_ROOT / "python/pyproject.toml"
 PYTHON_LOCK_ROOT = REPO_ROOT / "requirements/python"
 NODE_RISK_ACCEPTANCE = REPO_ROOT / "docs/security/node-dev-dependency-risk.md"
 
@@ -90,7 +91,7 @@ class CiQualityGateTests(unittest.TestCase):
         commands = self.commands(python_job)
         self.assertEqual(
             python_job["strategy"]["matrix"]["python-version"],
-            ["3.11", "3.12", "3.13", "3.14"],
+            ["3.11", "3.12", "3.13", "3.14", "3.15"],
         )
         self.assertIn("requirements/python/ci-test.txt", commands)
         self.assertIn("requirements/python/ci-quality.txt", commands)
@@ -128,6 +129,21 @@ class CiQualityGateTests(unittest.TestCase):
         self.assertNotIn("__version__ == '0.1.0'", commands)
         self.assertIn("examples/basic_read.py", commands)
         self.assertIn("examples/calibrate.py", commands)
+
+    def test_python_matrix_versions_all_carry_package_classifiers(self) -> None:
+        # Every version the CI matrix tests must be advertised by the
+        # published package metadata, and no classifier may promise an
+        # interpreter the matrix never runs.
+        matrix = self.load_jobs()["python"]["strategy"]["matrix"]["python-version"]
+        classifiers = {
+            line.strip().rstrip(",").strip('"')
+            for line in PYTHON_PYPROJECT.read_text(encoding="utf-8").splitlines()
+            if line.strip().startswith('"Programming Language :: Python :: 3.')
+        }
+        self.assertEqual(
+            {f"Programming Language :: Python :: {version}" for version in matrix},
+            classifiers,
+        )
 
     def test_rust_runs_format_hal_lint_docs_and_package_verification(self) -> None:
         commands = self.commands(self.load_jobs()["rust"])
@@ -177,6 +193,19 @@ class CiQualityGateTests(unittest.TestCase):
         self.assertIn("-coverprofile=coverage.out", commands)
         self.assertIn("go tool cover -func=coverage.out", commands)
         self.assertNotIn("cover-threshold", commands)
+
+    def test_go_job_tests_the_shared_go_matrix(self) -> None:
+        # The Go job runs every version of the reviewed toolchain matrix
+        # through ${{ matrix.go }}; the other workflows keep the one
+        # shared literal pin checked by ci_policy.assert_uniform_go_version.
+        go_job = self.load_jobs()["go"]
+        self.assertEqual(go_job["strategy"]["matrix"]["go"], ["1.26", "1.27"])
+        setup_go = next(
+            step
+            for step in go_job["steps"]
+            if "actions/setup-go@" in str(step.get("uses", ""))
+        )
+        self.assertEqual(setup_go["with"]["go-version"], "${{ matrix.go }}")
 
     def test_native_platform_matrix_is_required_by_consistency(self) -> None:
         jobs = self.load_jobs()

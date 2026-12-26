@@ -8,8 +8,10 @@ behind those literals instead:
 * a required job runs on a pinned GitHub-hosted image of the expected
   system and architecture - never a ``-latest`` alias, an expression, or
   a self-hosted label list;
-* every workflow pins one and the same Go version, and that version is
-  never older than the ``go`` directive of any module in the repository;
+* every workflow pins one and the same Go version, that pin is one of
+  the Go job's ``matrix.go`` test versions whose oldest entry equals the
+  ``go`` directive of ``go/go.mod``, and no workflow uses any other Go
+  version;
 * every action reference is pinned to a full commit, and reviewed action
   pins carry one shared semver annotation that is not below the reviewed
   minimum;
@@ -29,6 +31,10 @@ import yaml  # type: ignore[import-untyped]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 SHA_PIN = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+
+# A ``go-version`` value that delegates to a ``strategy.matrix`` key, for
+# example ``${{ matrix.go }}`` in the Go job of ci.yml.
+GO_MATRIX_EXPRESSION = re.compile(r"^\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
 
 # Reviewed minimum GitHub-hosted runner images. A dependency update may
 # move a job to a newer pinned image, but never below these floors.
@@ -79,6 +85,12 @@ def _at_least(actual: tuple[int, ...], minimum: tuple[int, ...]) -> bool:
     padded_actual = actual + (0,) * (width - len(actual))
     padded_minimum = minimum + (0,) * (width - len(minimum))
     return padded_actual >= padded_minimum
+
+
+def _same_version(left: tuple[int, ...], right: tuple[int, ...]) -> bool:
+    """Compare versions padded with trailing zeros (``1.26`` == ``1.26.0``)."""
+    width = max(len(left), len(right))
+    return left + (0,) * (width - len(left)) == right + (0,) * (width - len(right))
 
 
 def _floor_text(minimum: tuple[int, ...]) -> str:
@@ -278,14 +290,27 @@ def assert_hosted_runner(
     assert_version_at_least(test, match.group("version"), minimum, location=location)
 
 
-def _workflow_go_versions() -> dict[str, list[str]]:
-    found: dict[str, list[str]] = {}
+def _workflow_go_versions() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Collect the ``go-version`` values of every workflow file.
+
+    Returns ``(pins, matrix_values)`` keyed by workflow file name. A
+    value shaped like ``${{ matrix.<key> }}`` resolves to the job's
+    ``strategy.matrix.<key>`` list and is recorded as a matrix version;
+    every other value is a literal pin. A matrix expression without a
+    matching non-empty list of string values raises ``ValueError``
+    instead of being recorded as an unresolvable pin.
+    """
+    pins: dict[str, list[str]] = {}
+    matrix_values: dict[str, list[str]] = {}
     for path in sorted(WORKFLOWS.glob("*.yml")):
         workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
-        versions: list[str] = []
+        literal: list[str] = []
+        resolved: list[str] = []
         for job in (workflow.get("jobs") or {}).values():
             if not isinstance(job, dict):
                 continue
+            strategy = job.get("strategy")
+            matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
             for step in job.get("steps") or []:
                 if not isinstance(step, dict):
                     continue
@@ -293,11 +318,30 @@ def _workflow_go_versions() -> dict[str, list[str]]:
                 if not isinstance(with_block, dict):
                     continue
                 value = with_block.get("go-version")
-                if value is not None:
-                    versions.append(str(value))
-        if versions:
-            found[path.name] = versions
-    return found
+                if value is None:
+                    continue
+                text = str(value)
+                match = GO_MATRIX_EXPRESSION.fullmatch(text)
+                if match is None:
+                    literal.append(text)
+                    continue
+                key = match.group(1)
+                values = matrix.get(key) if isinstance(matrix, dict) else None
+                if (
+                    not isinstance(values, list)
+                    or not values
+                    or not all(isinstance(item, str) for item in values)
+                ):
+                    raise ValueError(
+                        f"{path.name}: {text} needs a non-empty string list at "
+                        f"strategy.matrix.{key}"
+                    )
+                resolved.extend(values)
+        if literal:
+            pins[path.name] = literal
+        if resolved:
+            matrix_values[path.name] = resolved
+    return pins, matrix_values
 
 
 def go_mod_directives() -> list[tuple[str, tuple[int, ...]]]:
@@ -318,41 +362,96 @@ def go_mod_directives() -> list[tuple[str, tuple[int, ...]]]:
         )
         if match is None:
             raise ValueError(f"{relative}: no go directive")
-        directives.append((str(relative), version_tuple(match.group(1))))
+        directives.append((relative.as_posix(), version_tuple(match.group(1))))
     return directives
 
 
 def assert_uniform_go_version(test: unittest.TestCase) -> str:
-    """Assert one Go version is shared by every workflow and module floor.
+    """Assert one shared Go pin plus the Go job's ``matrix.go`` versions.
 
-    Every ``go-version`` value across all workflows must be identical,
-    and it must not be older than the ``go`` directive of any ``go.mod``
-    in the repository. A repository without any scannable ``go.mod`` is
-    a failure, not a vacuous pass. Returns the shared version.
+    The rule behind every workflow ``go-version`` value:
+
+    * all literal pins must be identical - that shared pin is the
+      repository's current Go version;
+    * the Go job must resolve ``${{ matrix.go }}`` to its
+      ``strategy.matrix.go`` list, and the shared pin must be one of
+      those matrix versions, so the current version is always tested;
+    * the oldest matrix version must equal the ``go`` directive of
+      ``go/go.mod``, so the lowest supported toolchain stays tested too;
+    * no workflow may use any version outside that matrix; a repository
+      without any scannable ``go.mod`` is a failure, not a vacuous pass.
+
+    Returns the shared pinned version.
     """
-    found = _workflow_go_versions()
-    test.assertTrue(found, "no workflow pins a go-version")
-    distinct = sorted({value for values in found.values() for value in values})
-    if len(distinct) != 1:
+    try:
+        pins, matrix_values = _workflow_go_versions()
+    except ValueError as error:
+        test.fail(str(error))
+        return ""
+    used_pins = sorted({value for values in pins.values() for value in values})
+    test.assertTrue(
+        used_pins or matrix_values,
+        "no workflow pins a go-version",
+    )
+    if not used_pins:
+        test.fail("no workflow pins a literal go-version")
+        return ""
+    if len(used_pins) != 1:
         detail = ", ".join(
-            f"{name}={'+'.join(values)}" for name, values in sorted(found.items())
+            f"{name}={'+'.join(values)}" for name, values in sorted(pins.items())
         )
         test.fail(f"workflows must pin one shared go-version; found {detail}")
         return ""
-    version = distinct[0]
+    pin = used_pins[0]
+    try:
+        pin_tuple = version_tuple(pin)
+    except ValueError:
+        test.fail(f"shared go-version {pin!r} is not a dotted numeric version")
+        return ""
+    used_matrix = {value for values in matrix_values.values() for value in values}
+    if not used_matrix:
+        test.fail(
+            "no workflow resolves a go-version from a strategy matrix; "
+            "the Go job must test matrix.go"
+        )
+        return ""
+    try:
+        ordered_matrix = sorted(used_matrix, key=version_tuple)
+    except ValueError:
+        test.fail(
+            f"Go matrix versions must be dotted numbers; found {sorted(used_matrix)}"
+        )
+        return ""
+    if not any(
+        _same_version(pin_tuple, version_tuple(item)) for item in ordered_matrix
+    ):
+        test.fail(
+            f"shared go-version {pin} is not one of the Go matrix versions "
+            f"{', '.join(ordered_matrix)}"
+        )
     directives = go_mod_directives()
     test.assertTrue(
         directives,
         "no go.mod with a go directive was found in the repository",
     )
-    actual = version_tuple(version)
+    floor = next(
+        (directive for name, directive in directives if name == "go/go.mod"),
+        None,
+    )
+    if floor is None:
+        test.fail("go/go.mod with a go directive was not found in the repository")
+    elif not _same_version(version_tuple(ordered_matrix[0]), floor):
+        test.fail(
+            f"oldest Go matrix version {ordered_matrix[0]} must equal the go "
+            f"{_floor_text(floor)} directive of go/go.mod"
+        )
     for name, directive in directives:
-        if not _at_least(actual, directive):
+        if not _at_least(pin_tuple, directive):
             test.fail(
-                f"go-version {version} pinned by the workflows is older than "
+                f"go-version {pin} pinned by the workflows is older than "
                 f"the go {_floor_text(directive)} directive of {name}"
             )
-    return version
+    return pin
 
 
 def assert_actions_pinned(test: unittest.TestCase, paths: list[Path]) -> None:
