@@ -133,12 +133,15 @@ void test_raw_to_g() {
 
 void test_probe() {
     auto bus = std::make_unique<MockBus>();
+    bus->regs[ADXL355_REG_RANGE] = ADXL355_RANGE_8G;
+    bus->setRawX(256410); /* 4.0 g at the 8g scale, 1.0 g at the 2g scale */
     adxl355::Device dev(std::move(bus));
 
     try {
         dev.probe();
-        TEST(dev.getRange() == adxl355::Range::G2,
-             "probe initializes device with synchronized 2g range");
+        const auto accel = dev.readG();
+        TEST(std::fabs(accel.x - 4.0F) < 0.001F,
+             "probe synchronizes the detected range into conversions");
     } catch (...) {
         TEST(false, "probe failed");
     }
