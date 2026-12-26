@@ -33,11 +33,12 @@
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
   "prCreation": "immediate",
-  "prConcurrentLimit": 3,
-  "prHourlyLimit": 2,
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 5,
   "automerge": true,
   "automergeType": "pr",
   "platformAutomerge": true,
+  "rebaseWhen": "behind-base-branch",
   "postUpdateOptions": [
     "gomodTidy"
   ],
@@ -84,6 +85,16 @@
       "matchDepNames": [
         "node",
         "pnpm"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "@types/node majors describe the API of a newer Node.js release than node/package.json engines allow (Node.js 22 and later), so code could compile against functions the runtime does not have; planned upgrade, not automatic, like node and pnpm",
+      "matchDepNames": [
+        "@types/node"
       ],
       "matchUpdateTypes": [
         "major"
