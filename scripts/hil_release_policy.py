@@ -25,7 +25,6 @@ SAFE_EXACT = frozenset(
     {
         ".bestpractices.json",
         ".gitignore",
-        ".mergify.yml",
         "AGENTS.md",
         "CHANGELOG.md",
         "CONTRIBUTING.md",
