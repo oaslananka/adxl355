@@ -63,15 +63,15 @@ static void test_invalid_lengths_are_rejected(void)
     adxl355_linux_spi_read_transfer_t transfer;
     uint8_t payload[1];
 
-    ASSERT_TRUE(adxl355_linux_spi_prepare_read(ADXL355_REG_XDATA3, 0U, &transfer) != 0,
-                "zero-length reads should be rejected");
+    ASSERT_TRUE(adxl355_linux_spi_prepare_read(ADXL355_REG_XDATA3, 0U, &transfer) == -1,
+                "zero-length reads should be rejected with -1");
     ASSERT_TRUE(adxl355_linux_spi_prepare_read(
-                    ADXL355_REG_XDATA3, ADXL355_LINUX_SPI_MAX_PAYLOAD + 1U, &transfer) != 0,
-                "oversized reads should be rejected");
-    ASSERT_TRUE(adxl355_linux_spi_prepare_read(ADXL355_REG_XDATA3, 1U, NULL) != 0,
-                "null transfer should be rejected");
-    ASSERT_TRUE(adxl355_linux_spi_copy_read_payload(NULL, payload, sizeof(payload)) != 0,
-                "null transfer payload copy should be rejected");
+                    ADXL355_REG_XDATA3, ADXL355_LINUX_SPI_MAX_PAYLOAD + 1U, &transfer) == -1,
+                "oversized reads should be rejected with -1");
+    ASSERT_TRUE(adxl355_linux_spi_prepare_read(ADXL355_REG_XDATA3, 1U, NULL) == -1,
+                "null transfer should be rejected with -1");
+    ASSERT_TRUE(adxl355_linux_spi_copy_read_payload(NULL, payload, sizeof(payload)) == -1,
+                "null transfer payload copy should be rejected with -1");
 }
 
 static void test_out_of_range_register_is_rejected(void)
@@ -88,13 +88,13 @@ static void test_out_of_range_register_is_rejected(void)
     /* Keep the previously initialized valid transfer as a mutation sentinel. */
     snapshot = transfer;
 
-    ASSERT_TRUE(adxl355_linux_spi_prepare_read(0x80U, 1U, &transfer) != 0,
-                "register 0x80 should be rejected before command encoding");
+    ASSERT_TRUE(adxl355_linux_spi_prepare_read(0x80U, 1U, &transfer) == -1,
+                "register 0x80 should be rejected with -1 before command encoding");
     ASSERT_TRUE(memcmp(&transfer, &snapshot, sizeof(transfer)) == 0,
                 "rejected register 0x80 must not modify the destination transfer");
 
-    ASSERT_TRUE(adxl355_linux_spi_prepare_read(0xFFU, 1U, &transfer) != 0,
-                "register 0xFF should be rejected before command encoding");
+    ASSERT_TRUE(adxl355_linux_spi_prepare_read(0xFFU, 1U, &transfer) == -1,
+                "register 0xFF should be rejected with -1 before command encoding");
     ASSERT_TRUE(memcmp(&transfer, &snapshot, sizeof(transfer)) == 0,
                 "rejected register 0xFF must not modify the destination transfer");
 }
