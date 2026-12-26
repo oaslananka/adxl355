@@ -9,6 +9,7 @@ from typing import Any, cast
 import yaml  # type: ignore[import-untyped]
 
 from scripts.generate_python_locks import parse_input, parse_lock
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -29,7 +30,22 @@ def load_yaml(path: Path) -> dict[str, Any]:
 
 class DependencyAuditTests(unittest.TestCase):
     def test_pytest_security_floor_is_reviewed_and_hash_locked(self) -> None:
-        floor = (9, 1, 1)
+        # pytest 9.1.1 replaced the vulnerable 8.4.2 line; a reviewed
+        # update may raise the pin, but the security floor stays.
+        ci_policy.assert_python_pin_at_least(
+            self,
+            CI_TEST_INPUT.read_text(encoding="utf-8"),
+            "pytest",
+            (9, 1, 1),
+            location="requirements/python/ci-test.in",
+        )
+        ci_policy.assert_python_pin_at_least(
+            self,
+            CI_TEST_LOCK.read_text(encoding="utf-8"),
+            "pytest",
+            (9, 1, 1),
+            location="requirements/python/ci-test.txt",
+        )
         inputs = {
             requirement.normalized_name: requirement.version
             for requirement in parse_input(CI_TEST_INPUT)
@@ -37,8 +53,6 @@ class DependencyAuditTests(unittest.TestCase):
         locked = parse_lock(CI_TEST_LOCK)
         self.assertIn("pytest", inputs)
         self.assertEqual(locked["pytest"][0], inputs["pytest"])
-        version = tuple(int(part) for part in inputs["pytest"].split(".")[:3])
-        self.assertGreaterEqual(version, floor)
         self.assertNotIn("pytest==8.4.2", CI_TEST_INPUT.read_text(encoding="utf-8"))
 
     def test_dependency_review_blocks_moderate_runtime_and_development_risk(
@@ -115,16 +129,37 @@ class DependencyAuditTests(unittest.TestCase):
         self.assertNotIn("go install", commands)
         self.assertIn("go mod verify", commands)
         self.assertIn("go build -mod=readonly", commands)
-        self.assertIn('runner.temp }}/govulncheck" ./...', commands)
-        self.assertIn("golang.org/x/vuln v1.11.0", GOVULNCHECK_MOD.read_text())
+        self.assertIn(
+            'runner.temp }}/govulncheck" ./...', commands
+        )
+        # govulncheck is a reviewed, manually bumped tool pin: newer
+        # reviewed releases pass, older ones do not.
+        ci_policy.assert_go_module_pin_at_least(
+            self,
+            GOVULNCHECK_MOD.read_text(),
+            "golang.org/x/vuln",
+            (1, 11, 0),
+            location="tools/govulncheck/go.mod",
+        )
         self.assertTrue(GOVULNCHECK_SUM.is_file())
-        self.assertIn("golang.org/x/vuln v1.11.0", GOVULNCHECK_SUM.read_text())
+        ci_policy.assert_go_module_pin_at_least(
+            self,
+            GOVULNCHECK_SUM.read_text(),
+            "golang.org/x/vuln",
+            (1, 11, 0),
+            location="tools/govulncheck/go.sum",
+        )
         setup_go = next(
             step
             for step in go_job["steps"]
             if "actions/setup-go@" in str(step.get("uses", ""))
         )
-        self.assertEqual(setup_go["with"]["go-version"], "1.26")
+        # The Go version is a shared project decision: every workflow
+        # pins the same one and never below any module's go directive.
+        self.assertEqual(
+            str(setup_go["with"]["go-version"]),
+            ci_policy.assert_uniform_go_version(self),
+        )
 
         osv_job = jobs["osv-scan"]
         self.assertRegex(str(osv_job["uses"]), SHA_PIN)
@@ -151,18 +186,21 @@ class DependencyAuditTests(unittest.TestCase):
     def test_go_dependency_advisory_is_fixed_without_exceptions(self) -> None:
         self.assertFalse(GO_OSV_CONFIG.exists())
         go_mod = (REPO_ROOT / "go" / "go.mod").read_text(encoding="utf-8")
+        # Lowest supported Go release of the driver module: a project
+        # decision, so it stays an exact assertion.
         self.assertIn("go 1.26.0", go_mod)
-        self.assertIn("golang.org/x/sys v0.51.0", go_mod)
-        for workflow in (
-            "ci.yml",
-            "codeql.yml",
-            "coverage.yml",
-            "release.yml",
-            "sonar.yml",
-        ):
-            contents = (WORKFLOWS / workflow).read_text(encoding="utf-8")
-            self.assertNotIn('go-version: "1.21"', contents)
-            self.assertIn('go-version: "1.26"', contents)
+        # x/sys floor from the GO-2026-5024 fix documented in CHANGELOG
+        # and docs/security/supply-chain.md; reviewed updates move up.
+        ci_policy.assert_go_module_pin_at_least(
+            self,
+            go_mod,
+            "golang.org/x/sys",
+            (0, 49, 0),
+            location="go/go.mod",
+        )
+        # One Go version across every workflow, never below any module's
+        # go directive - this replaces the old per-workflow literals.
+        ci_policy.assert_uniform_go_version(self)
 
     def test_renovate_security_updates_remain_immediate(self) -> None:
         config = json.loads(RENOVATE.read_text(encoding="utf-8"))

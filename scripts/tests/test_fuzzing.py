@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
@@ -56,7 +57,14 @@ class FuzzingTests(unittest.TestCase):
         jobs = self.load_jobs()
         fuzz = jobs["fuzz"]
         self.assertEqual(fuzz["name"], "Fuzz smoke")
-        self.assertEqual(fuzz["runs-on"], "ubuntu-24.04")
+        ci_policy.assert_hosted_runner(
+            self,
+            fuzz["runs-on"],
+            system="ubuntu",
+            arch="x64",
+            minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+            location="ci.yml fuzz",
+        )
         self.assertEqual(fuzz["timeout-minutes"], 10)
         commands = "\n".join(str(step.get("run", "")) for step in fuzz["steps"])
         for value in (

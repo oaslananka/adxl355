@@ -8,7 +8,7 @@ from typing import Any, cast
 import yaml  # type: ignore[import-untyped]
 
 from scripts.generate_python_locks import parse_input, parse_lock
-
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github/workflows/hil.yml"
@@ -49,6 +49,22 @@ class HilWorkflowTests(unittest.TestCase):
         self.assertIn("--spi-speed-hz", text)
         self.assertIn("requirements/python/hil-spi.txt", text)
         self.assertIn("requirements/python/hil-i2c.txt", text)
+        # Hash-locked HIL transport libraries with reviewed minimums: a
+        # reviewed lock refresh may raise them, never drop them.
+        ci_policy.assert_python_pin_at_least(
+            self,
+            (REPO_ROOT / "requirements/python/hil-spi.txt").read_text(),
+            "spidev",
+            (3, 8),
+            location="requirements/python/hil-spi.txt",
+        )
+        ci_policy.assert_python_pin_at_least(
+            self,
+            (REPO_ROOT / "requirements/python/hil-i2c.txt").read_text(),
+            "smbus2",
+            (0, 6, 1),
+            location="requirements/python/hil-i2c.txt",
+        )
         for dependency, group in (("spidev", "hil-spi"), ("smbus2", "hil-i2c")):
             source = REPO_ROOT / f"requirements/python/{group}.in"
             lock = source.with_suffix(".txt")

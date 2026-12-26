@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import io
 import json
 import re
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any, cast
 from unittest import mock
@@ -13,9 +15,15 @@ from scripts.generate_python_locks import (
     LockError,
     Requirement,
     compile_argv,
+    compile_arguments,
+    generate,
+    latest_release,
     latest_report,
+    main,
     parse_input,
     parse_lock,
+    parse_lock_entries,
+    pypi_json,
     recorded_command,
     release_hashes,
     verify,
@@ -279,12 +287,8 @@ class PythonLockTests(unittest.TestCase):
         # a future complete closure reporting no problems also succeeds. The
         # tolerated package names come from one job-level definition.
         self.assertIn("No broken requirements found.", embedded)
-        self.assertIn(
-            "PLATFORMIO_ABSENT_PACKAGES: starlette uvicorn wsproto", embedded
-        )
-        self.assertIn(
-            'requires (${absent_regex}), which is not installed', embedded
-        )
+        self.assertIn("PLATFORMIO_ABSENT_PACKAGES: starlette uvicorn wsproto", embedded)
+        self.assertIn("requires (${absent_regex}), which is not installed", embedded)
 
     def test_latest_report_is_read_only_grouped_and_deduplicated(self) -> None:
         seen: list[str] = []
@@ -323,6 +327,313 @@ class PythonLockTests(unittest.TestCase):
             self.assertNotIn("--index-url", text)
             self.assertNotIn("--trusted-host", text)
             self.assertRegex(text, r"--hash=sha256:[0-9a-f]{64}")
+
+    def test_parse_input_rejects_malformed_unsorted_and_empty_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, content in (
+                ("unsorted.in", "z==1.0.0\na==1.0.0\n"),
+                ("syntax.in", "not-a-pin\n"),
+                ("empty.in", "# only a comment\n\n"),
+            ):
+                path = root / name
+                path.write_text(content, encoding="utf-8")
+                with self.subTest(name=name), self.assertRaises(LockError):
+                    parse_input(path)
+            commented = root / "commented.in"
+            commented.write_text("# header\n\n  \npkg==1.0.0\n", encoding="utf-8")
+            self.assertEqual(
+                [requirement.line for requirement in parse_input(commented)],
+                ["pkg==1.0.0"],
+            )
+
+    def test_parse_lock_entries_rejects_malformed_lock_structures(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(LockError, "missing generated lock"):
+                parse_lock_entries(root / "missing.txt")
+            digest = "a" * 64
+            cases = {
+                "empty.txt": ("", "generated lock is empty"),
+                "unsafe.txt": (
+                    f"pkg==1.0.0 @ https://example.invalid/pkg.whl \\\n"
+                    f"    --hash=sha256:{digest}\n",
+                    "unsafe lock directive",
+                ),
+                "continuation.txt": (
+                    f"pkg==1.0.0\n    --hash=sha256:{digest}\n",
+                    "must continue to hashes",
+                ),
+                "syntax.txt": (
+                    f"not-a-pin \\\n    --hash=sha256:{digest}\n",
+                    "invalid locked requirement",
+                ),
+                "nohash.txt": (
+                    "pkg==1.0.0 \\\n    # via pytest\n",
+                    "has no SHA-256 hashes",
+                ),
+                "unsorted-hashes.txt": (
+                    f"pkg==1.0.0 \\\n"
+                    f"    --hash=sha256:{'b' * 64} \\\n"
+                    f"    --hash=sha256:{'a' * 64}\n",
+                    "not sorted/unique",
+                ),
+                "unsorted.txt": (
+                    f"z==1.0.0 \\\n    --hash=sha256:{digest}\n"
+                    f"a==1.0.0 \\\n    --hash=sha256:{digest}\n",
+                    "not sorted",
+                ),
+                "duplicate.txt": (
+                    f"pkg==1.0.0 \\\n    --hash=sha256:{digest}\n"
+                    f"pkg==1.0.0 \\\n    --hash=sha256:{digest}\n",
+                    "duplicate package",
+                ),
+            }
+            for name, (content, message) in cases.items():
+                path = root / name
+                path.write_text(content, encoding="utf-8")
+                with (
+                    self.subTest(name=name),
+                    self.assertRaisesRegex(LockError, message),
+                ):
+                    parse_lock_entries(path)
+
+    def test_parse_lock_via_handles_blocks_other_comments_and_missing_spaces(
+        self,
+    ) -> None:
+        digest = "a" * 64
+        content = (
+            "# generated\n"
+            "alpha==1.0.0 \\\n"
+            f"    --hash=sha256:{digest}\n"
+            "    # via\n"
+            "    #   parent-one\n"
+            "    #   parent-two\n"
+            "#not-a-via-comment\n"
+            "beta==1.0.0 \\\n"
+            f"    --hash=sha256:{digest}\n"
+            "    # another comment\n"
+            "gamma==1.0.0 \\\n"
+            f"    --hash=sha256:{digest}\n"
+            "    # via pytest\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "via.txt"
+            path.write_text(content, encoding="utf-8")
+            entries = parse_lock_entries(path)
+        self.assertEqual(entries["alpha"].via, ("parent-one", "parent-two"))
+        self.assertEqual(entries["beta"].via, ())
+        self.assertEqual(entries["gamma"].via, ("pytest",))
+
+    def test_recorded_command_rejects_a_header_without_a_command(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            missing = root / "missing-command.txt"
+            missing.write_text(
+                "# autogenerated by uv\n# a comment without a command\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(LockError, "no recorded uv pip compile"):
+                recorded_command(missing)
+            no_args = root / "no-args.txt"
+            no_args.write_text("# autogenerated by uv\n#    uv\n", encoding="utf-8")
+            self.assertEqual(recorded_command(no_args), ["uv"])
+
+    def test_compile_arguments_rejects_unknown_groups_and_outside_paths(self) -> None:
+        with self.assertRaisesRegex(LockError, "no uv pip compile options"):
+            compile_arguments(LOCK_ROOT / "unknown.in")
+        with tempfile.TemporaryDirectory() as directory:
+            with mock.patch("scripts.generate_python_locks.REPO_ROOT", Path(directory)):
+                with self.assertRaisesRegex(LockError, "outside the repository"):
+                    compile_arguments(LOCK_ROOT / "ci-test.in")
+
+    def test_generate_requires_uv_and_reports_subprocess_failures(self) -> None:
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.shutil.which", return_value=None
+            ) as which,
+            mock.patch("scripts.generate_python_locks.subprocess.run") as run,
+        ):
+            with self.assertRaisesRegex(LockError, "uv is required"):
+                generate()
+            which.assert_called_once_with("uv")
+            run.assert_not_called()
+
+        failed = mock.Mock(returncode=1, stderr="resolution failed\n")
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.shutil.which",
+                return_value="/usr/bin/uv",
+            ),
+            mock.patch(
+                "scripts.generate_python_locks.subprocess.run", return_value=failed
+            ),
+        ):
+            with self.assertRaisesRegex(
+                LockError, "uv pip compile failed: resolution failed"
+            ):
+                generate()
+
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.shutil.which",
+                return_value="/usr/bin/uv",
+            ),
+            mock.patch(
+                "scripts.generate_python_locks.subprocess.run",
+                side_effect=FileNotFoundError,
+            ),
+        ):
+            with self.assertRaisesRegex(LockError, "uv is required"):
+                generate()
+
+    def test_generate_compiles_every_lock_then_verifies(self) -> None:
+        completed = mock.Mock(returncode=0, stderr="")
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.shutil.which",
+                return_value="/usr/bin/uv",
+            ),
+            mock.patch(
+                "scripts.generate_python_locks.subprocess.run", return_value=completed
+            ) as run,
+            mock.patch("scripts.generate_python_locks.verify") as verify_lock,
+            mock.patch("scripts.generate_python_locks.verify_hashes") as verify_hash,
+        ):
+            generate()
+        self.assertEqual(run.call_count, len(LOCK_NAMES))
+        for call in run.call_args_list:
+            argv = call.args[0]
+            self.assertEqual(argv[:4], ["uv", "pip", "compile", "--generate-hashes"])
+            self.assertEqual(call.kwargs["executable"], "/usr/bin/uv")
+            self.assertEqual(call.kwargs["cwd"], REPO_ROOT)
+        verify_lock.assert_called_once_with()
+        verify_hash.assert_called_once_with()
+
+    def test_pypi_json_reports_malformed_and_unavailable_metadata(self) -> None:
+        with mock.patch(
+            "scripts.generate_python_locks.urllib.request.urlopen",
+            side_effect=OSError("offline"),
+        ):
+            with self.assertRaisesRegex(LockError, "cannot read PyPI metadata"):
+                pypi_json("https://pypi.org/pypi/demo/1.0.0/json", "demo==1.0.0")
+        with mock.patch(
+            "scripts.generate_python_locks.urllib.request.urlopen",
+            return_value=io.BytesIO(b"{"),
+        ):
+            with self.assertRaisesRegex(LockError, "cannot read PyPI metadata"):
+                pypi_json("https://pypi.org/pypi/demo/1.0.0/json", "demo==1.0.0")
+        with mock.patch(
+            "scripts.generate_python_locks.urllib.request.urlopen",
+            return_value=io.BytesIO(b"[]"),
+        ):
+            with self.assertRaisesRegex(LockError, "not a JSON object"):
+                pypi_json("https://pypi.org/pypi/demo/1.0.0/json", "demo==1.0.0")
+        with mock.patch(
+            "scripts.generate_python_locks.urllib.request.urlopen",
+            return_value=io.BytesIO(b'{"urls": []}'),
+        ):
+            self.assertEqual(
+                pypi_json("https://pypi.org/pypi/demo/1.0.0/json", "demo==1.0.0"),
+                {"urls": []},
+            )
+
+    def test_release_and_latest_metadata_validation(self) -> None:
+        requirement = Requirement("demo", "1.0.0")
+        with mock.patch(
+            "scripts.generate_python_locks.pypi_json", return_value={"urls": "bad"}
+        ):
+            with self.assertRaisesRegex(LockError, "no release files"):
+                release_hashes(requirement)
+        with mock.patch(
+            "scripts.generate_python_locks.pypi_json",
+            return_value={
+                "urls": [
+                    None,
+                    {"digests": "bad"},
+                    {"digests": {"sha256": "a" * 64}},
+                ]
+            },
+        ):
+            self.assertEqual(release_hashes(requirement), ["a" * 64])
+        with mock.patch(
+            "scripts.generate_python_locks.pypi_json",
+            return_value={"urls": [{"digests": {"sha256": "not-hex"}}]},
+        ):
+            with self.assertRaisesRegex(LockError, "no valid SHA-256 files"):
+                release_hashes(requirement)
+        with mock.patch("scripts.generate_python_locks.pypi_json", return_value={}):
+            with self.assertRaisesRegex(LockError, "no info object"):
+                latest_release(requirement)
+        with mock.patch(
+            "scripts.generate_python_locks.pypi_json", return_value={"info": {}}
+        ):
+            with self.assertRaisesRegex(LockError, "no latest version"):
+                latest_release(requirement)
+        with mock.patch(
+            "scripts.generate_python_locks.pypi_json",
+            return_value={"info": {"version": " 2.0.0 "}},
+        ):
+            self.assertEqual(latest_release(requirement), "2.0.0")
+
+    def test_verify_hashes_rejects_empty_or_malformed_pypi_digests(self) -> None:
+        with self.assertRaisesRegex(LockError, "no valid SHA-256 files"):
+            verify_hashes(lambda requirement: [])
+        with self.assertRaisesRegex(LockError, "no valid SHA-256 files"):
+            verify_hashes(lambda requirement: ["not-a-digest"])
+
+    def test_main_dispatches_modes_and_reports_lock_errors(self) -> None:
+        with mock.patch("scripts.generate_python_locks.verify") as verify_lock:
+            self.assertEqual(main(["--verify"]), 0)
+            verify_lock.assert_called_once_with()
+        with (
+            mock.patch("scripts.generate_python_locks.verify") as verify_lock,
+            mock.patch("scripts.generate_python_locks.verify_hashes") as verify_hash,
+        ):
+            self.assertEqual(main(["--verify-hashes"]), 0)
+            verify_lock.assert_called_once_with()
+            verify_hash.assert_called_once_with()
+        with mock.patch("scripts.generate_python_locks.generate") as generate_lock:
+            self.assertEqual(main([]), 0)
+            generate_lock.assert_called_once_with()
+        stderr = io.StringIO()
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.generate",
+                side_effect=LockError("broken lock"),
+            ),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(main([]), 1)
+        self.assertIn("Python lock error: broken lock", stderr.getvalue())
+
+    def test_main_check_latest_honours_fail_on_outdated(self) -> None:
+        outdated = {
+            "status": "outdated",
+            "outdated": [{"package": "pytest", "group": "ci-test"}],
+            "packages_checked": 1,
+            "groups_checked": 1,
+        }
+        up_to_date = {**outdated, "status": "up-to-date", "outdated": []}
+        stdout = io.StringIO()
+        with (
+            mock.patch(
+                "scripts.generate_python_locks.latest_report", return_value=outdated
+            ),
+            redirect_stdout(stdout),
+        ):
+            self.assertEqual(main(["--check-latest"]), 0)
+        self.assertIn('"status": "outdated"', stdout.getvalue())
+        with mock.patch(
+            "scripts.generate_python_locks.latest_report", return_value=outdated
+        ):
+            self.assertEqual(main(["--check-latest", "--fail-on-outdated"]), 1)
+        with mock.patch(
+            "scripts.generate_python_locks.latest_report", return_value=up_to_date
+        ):
+            self.assertEqual(main(["--check-latest", "--fail-on-outdated"]), 0)
+        with self.assertRaises(SystemExit):
+            main(["--fail-on-outdated"])
 
 
 if __name__ == "__main__":

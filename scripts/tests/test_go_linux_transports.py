@@ -6,6 +6,8 @@ from pathlib import Path
 
 import yaml
 
+from scripts.tests import ci_policy
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GO_ROOT = REPO_ROOT / "go"
 LINUXIO = GO_ROOT / "adxl355" / "linuxio"
@@ -15,8 +17,14 @@ CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 class GoLinuxTransportTests(unittest.TestCase):
     def test_module_uses_patched_x_sys_and_supported_go_floor(self) -> None:
         go_mod = (GO_ROOT / "go.mod").read_text()
+        # Lowest supported Go release of the driver module: a project
+        # decision, so it stays an exact assertion.
         self.assertRegex(go_mod, r"(?m)^go 1\.26\.0$")
-        self.assertIn("golang.org/x/sys v0.51.0", go_mod)
+        # x/sys floor from the GO-2026-5024 fix (CHANGELOG): reviewed
+        # updates may raise the pin, never drop it.
+        ci_policy.assert_go_module_pin_at_least(
+            self, go_mod, "golang.org/x/sys", (0, 49, 0), location="go/go.mod"
+        )
         self.assertTrue((GO_ROOT / "go.sum").is_file())
 
     def test_ioctl_implementation_is_scoped_to_verified_64_bit_linux_abis(self) -> None:

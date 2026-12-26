@@ -15,6 +15,8 @@ from unittest import mock
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.tests import ci_policy
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github/workflows/sonar.yml"
 PROPERTIES = REPO_ROOT / "sonar-project.properties"
@@ -65,7 +67,14 @@ class SonarIntegrationTests(unittest.TestCase):
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         job = workflow["jobs"]["analysis"]
         self.assertEqual(job["permissions"], {"contents": "read"})
-        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        ci_policy.assert_hosted_runner(
+            self,
+            job["runs-on"],
+            system="ubuntu",
+            arch="x64",
+            minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+            location="sonar.yml analysis",
+        )
         checkout = next(
             step
             for step in job["steps"]
@@ -108,9 +117,9 @@ class SonarIntegrationTests(unittest.TestCase):
         self.assertIn("go test -covermode=atomic -coverprofile=coverage.out", text)
         self.assertIn("requirements/python/ci-test.txt", text)
         self.assertIn("coverage run --append --branch", text)
-        self.assertIn("--source=scripts.normalize_sdist,scripts.hil_release_policy", text)
-        self.assertIn("scripts.tests.test_normalize_sdist", text)
-        self.assertIn("scripts.tests.test_hil_release_policy", text)
+        self.assertIn("relative_files = True", text)
+        self.assertIn("--source=scripts --omit='scripts/tests/*'", text)
+        self.assertIn("-m unittest discover -s scripts/tests -p 'test_*.py'", text)
         self.assertIn("--source=python/src/adxl355 -m pytest -q python/tests", text)
         self.assertIn("PYTHONPATH=python/src", text)
         self.assertIn("coverage xml -o sonar-build/python-coverage.xml", text)

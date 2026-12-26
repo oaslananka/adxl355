@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import re
-import tomllib
 import unittest
 from pathlib import Path
 from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github/workflows"
@@ -46,15 +46,17 @@ class SupplyChainTests(unittest.TestCase):
 
     def test_python_build_backend_uses_patched_setuptools_floor(self) -> None:
         pyproject = (REPO_ROOT / "python/pyproject.toml").read_text(encoding="utf-8")
-        data = cast(dict[str, Any], tomllib.loads(pyproject))
-        requires = cast(list[str], data["build-system"]["requires"])
-        versions = []
-        for requirement in requires:
-            match = re.fullmatch(r"setuptools==(\d+(?:\.\d+)+)", requirement)
-            if match is not None:
-                versions.append(tuple(int(part) for part in match.group(1).split(".")))
-        self.assertEqual(len(versions), 1, requires)
-        self.assertGreaterEqual(versions[0], (83,))
+        # The build backend must stay an exact, hash-reproducible pin and
+        # never fall below the version that fixes GHSA-h35f-9h28-mq5c /
+        # CVE-2026-59890 (docs/security/supply-chain.md).
+        self.assertRegex(pyproject, r'requires = \["setuptools==\d+(?:\.\d+)+"\]')
+        ci_policy.assert_python_pin_at_least(
+            self,
+            pyproject,
+            "setuptools",
+            (83, 0, 0),
+            location="python/pyproject.toml",
+        )
         self.assertIn('requires-python = ">=3.11"', pyproject)
         self.assertIn('python_version = "3.11"', pyproject)
 
@@ -139,63 +141,23 @@ class SupplyChainTests(unittest.TestCase):
                     self.assertRegex(action, SHA_PIN, f"{path.name}:{action}")
 
     def test_reviewed_action_comments_match_immutable_release_pins(self) -> None:
-        # Infrequently changed CI/toolchain actions remain on explicitly reviewed
-        # SHAs. The two official artifact actions support safe automated PATCH
-        # updates, but each occurrence must still carry the same SHA + semver
-        # annotation and stay on the reviewed major/minor compatibility line.
-        fixed = {
-            "actions/checkout": (
-                "3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"
-            ),
-            "actions/setup-node": (
-                "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "v7.2.0"
-            ),
-            "actions/setup-go": (
-                "d8cbb8045d7f43706b9177cceb36c1f91a6644d5", "v7.1.0"
-            ),
+        # Infrequently changed CI/toolchain actions remain on explicitly
+        # reviewed SHAs. A reviewed update may move the pin forward, but
+        # every occurrence must still carry one shared SHA + semver
+        # annotation that never drops below the reviewed minimum version,
+        # so an ordinary minor or major release keeps this test green
+        # without an edit here.
+        reviewed_minimums = {
+            "actions/checkout": (7, 0, 1),
+            "actions/setup-node": (7, 2, 0),
+            "actions/setup-go": (7, 1, 0),
+            "actions/upload-artifact": (7, 0, 1),
+            "actions/download-artifact": (8, 0, 1),
         }
-        patch_compatible = {
-            "actions/upload-artifact": (7, 0),
-            "actions/download-artifact": (8, 0),
-        }
-        seen: dict[str, tuple[str, str]] = {}
-        for path in sorted(WORKFLOWS.glob("*.yml")):
-            for line_number, line in enumerate(
-                path.read_text(encoding="utf-8").splitlines(), start=1
-            ):
-                for action, (sha, version) in fixed.items():
-                    if f"{action}@" in line:
-                        self.assertIn(
-                            f"{action}@{sha} # {version}",
-                            line,
-                            f"{path.name}:{line_number}",
-                        )
-                for action, (major, minor) in patch_compatible.items():
-                    if f"{action}@" not in line:
-                        continue
-                    pattern = re.compile(
-                        rf"^\s*(?:-\s*)?uses:\s*{re.escape(action)}@"
-                        rf"([0-9a-f]{{40}}) # v({major})\.({minor})\.(\d+)\s*$"
-                    )
-                    match = pattern.fullmatch(line)
-                    self.assertIsNotNone(
-                        match,
-                        f"{path.name}:{line_number}: immutable SHA and patch semver required",
-                    )
-                    if match is None:
-                        continue
-                    sha, found_major, found_minor, patch = match.groups()
-                    self.assertGreaterEqual(int(patch), 1)
-                    self.assertNotEqual(sha, "0" * 40)
-                    identity = (sha, f"v{found_major}.{found_minor}.{patch}")
-                    if action in seen:
-                        self.assertEqual(
-                            seen[action], identity,
-                            f"{path.name}:{line_number}: mixed {action} pins",
-                        )
-                    else:
-                        seen[action] = identity
-        self.assertEqual(set(seen), set(patch_compatible))
+        for action, minimum in reviewed_minimums.items():
+            ci_policy.assert_action_pin_floor(
+                self, action, minimum=minimum, require_present=True
+            )
 
     def test_workflows_declare_least_privilege_permissions(self) -> None:
         for path in sorted(WORKFLOWS.glob("*.yml")):
@@ -250,8 +212,20 @@ class SupplyChainTests(unittest.TestCase):
             for step in steps
             if str(step.get("uses", "")).startswith("anchore/sbom-action@")
         )
-        self.assertEqual(sbom["with"]["syft-version"], "v1.49.0")
-        self.assertEqual(scan["with"]["grype-version"], "v0.116.0")
+        # Reviewed scanner versions: a reviewed update may raise them,
+        # but the release gate may never scan with an older scanner.
+        ci_policy.assert_version_at_least(
+            self,
+            str(sbom["with"]["syft-version"]),
+            (1, 49, 0),
+            location="release.yml anchore/sbom-action syft-version",
+        )
+        ci_policy.assert_version_at_least(
+            self,
+            str(scan["with"]["grype-version"]),
+            (0, 116, 0),
+            location="release.yml anchore/scan-action grype-version",
+        )
         self.assertIn("RELEASE_SHA256SUMS", rendered)
         self.assertIn("RELEASE_BUNDLE_SHA256SUMS", rendered)
         self.assertIn("tar -czf", commands)
@@ -322,9 +296,13 @@ class SupplyChainTests(unittest.TestCase):
             for step in steps
             if str(step.get("uses", "")).startswith("ossf/scorecard-action@")
         )
-        self.assertEqual(
-            scorecard["uses"],
-            "ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5",
+        # Reviewed scorecard pin: SHA-pinned with a semver annotation and
+        # never below the reviewed minimum release.
+        ci_policy.assert_action_pin_floor(
+            self,
+            "ossf/scorecard-action",
+            minimum=(2, 6, 0),
+            require_present=True,
         )
         self.assertEqual(scorecard["with"]["results_format"], "sarif")
         self.assertTrue(scorecard["with"]["publish_results"])

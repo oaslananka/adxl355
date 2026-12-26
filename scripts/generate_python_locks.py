@@ -7,7 +7,8 @@ import argparse
 import json
 import re
 import shlex
-import subprocess
+import shutil
+import subprocess  # nosec B404
 import sys
 import urllib.error
 import urllib.parse
@@ -27,6 +28,8 @@ HASH_LINE = re.compile(r"\s+--hash=sha256:(?P<digest>[0-9a-f]{64})(?: \\)?$")
 # follows at least one other comment line in the lock header.
 HEADER_COMMAND = re.compile(r"^# {4}(?P<command>\S+)(?: (?P<arguments>.*))?$")
 UNSAFE_TOKENS = ("://", "--index-url", "--extra-index-url", "--trusted-host", "@")
+UV_PROGRAM: Final = "uv"
+PYTHON_VERSION_311: Final = "--python-version=3.11"
 
 # Extra `uv pip compile` options per lock group. `--generate-hashes` and the
 # output/input paths are always added by compile_argv(). Renovate re-runs the
@@ -34,11 +37,11 @@ UNSAFE_TOKENS = ("://", "--index-url", "--extra-index-url", "--trusted-host", "@
 # the recorded command to match this table exactly.
 COMPILE_ARGS: Final[dict[str, tuple[str, ...]]] = {
     "ci-quality": ("--python-version=3.12",),
-    "ci-test": ("--python-version=3.11",),
-    "consistency": ("--python-version=3.11",),
-    "hil-build": ("--python-version=3.11",),
-    "hil-i2c": ("--python-version=3.11",),
-    "hil-spi": ("--python-version=3.11",),
+    "ci-test": (PYTHON_VERSION_311,),
+    "consistency": (PYTHON_VERSION_311,),
+    "hil-build": (PYTHON_VERSION_311,),
+    "hil-i2c": (PYTHON_VERSION_311,),
+    "hil-spi": (PYTHON_VERSION_311,),
     # PlatformIO's web/server closure stays out of the command-scoped
     # environment; uv resolves it but must not emit it (see
     # docs/security/supply-chain.md for the reason).
@@ -51,7 +54,7 @@ COMPILE_ARGS: Final[dict[str, tuple[str, ...]]] = {
         "--no-emit-package=h11",
         "--no-emit-package=typing-extensions",
     ),
-    "release": ("--python-version=3.11",),
+    "release": (PYTHON_VERSION_311,),
 }
 
 
@@ -255,8 +258,8 @@ def latest_report(
     }
 
 
-def compile_argv(source: Path) -> list[str]:
-    """Return the configured `uv pip compile` command for one lock group."""
+def compile_arguments(source: Path) -> list[str]:
+    """Return the configured uv pip compile arguments for one lock group."""
     stem = source.stem
     options = COMPILE_ARGS.get(stem)
     if options is None:
@@ -269,7 +272,6 @@ def compile_argv(source: Path) -> list[str]:
     except ValueError as error:
         raise LockError(f"{source}: lock input is outside the repository") from error
     return [
-        "uv",
         "pip",
         "compile",
         "--generate-hashes",
@@ -277,6 +279,21 @@ def compile_argv(source: Path) -> list[str]:
         f"--output-file={lock_name}",
         source_name,
     ]
+
+
+def compile_argv(source: Path) -> list[str]:
+    """Return the configured `uv pip compile` command for one lock group."""
+    return [UV_PROGRAM, *compile_arguments(source)]
+
+
+def uv_executable() -> str:
+    """Resolve the fixed uv executable from PATH."""
+    executable = shutil.which(UV_PROGRAM)
+    if executable is None:
+        raise LockError(
+            "uv is required to regenerate locks: https://docs.astral.sh/uv/"
+        )
+    return executable
 
 
 def recorded_command(lock: Path) -> list[str]:
@@ -307,9 +324,77 @@ def verify_header(source: Path, lock: Path) -> None:
         )
 
 
-VIA_PREFIX = re.compile(r"^#\s+via(?:\s+(?P<entry>.+))?$")
-VIA_ENTRY = re.compile(r"^#\s+(?P<entry>.+)$")
 PACKAGE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def comment_body(line: str) -> str | None:
+    """Return the text after a comment marker, or None for a non-comment."""
+    stripped = line.strip()
+    if not stripped.startswith("#"):
+        return None
+    body = stripped[1:]
+    if not body or not body[0].isspace():
+        return None
+    return body.strip()
+
+
+def parse_lock_header(path: Path, number: int, line: str) -> Requirement:
+    """Parse one locked package header line."""
+    if any(token in line for token in UNSAFE_TOKENS):
+        raise LockError(f"{path}:{number}: unsafe lock directive")
+    if not line.endswith("\\"):
+        raise LockError(f"{path}:{number}: package line must continue to hashes")
+    requirement_line = line[:-1].strip()
+    match = EXACT_REQUIREMENT.fullmatch(requirement_line)
+    if match is None:
+        raise LockError(f"{path}:{number}: invalid locked requirement")
+    return Requirement(match.group("name"), match.group("version"))
+
+
+def parse_lock_hashes(
+    path: Path, lines: list[str], index: int, requirement: Requirement
+) -> tuple[tuple[str, ...], int]:
+    """Parse the sorted SHA-256 hash block of one locked package."""
+    hashes: list[str] = []
+    while index < len(lines):
+        match = HASH_LINE.fullmatch(lines[index])
+        if match is None:
+            break
+        hashes.append(match.group("digest"))
+        index += 1
+    if not hashes:
+        raise LockError(
+            f"{path}:{index}: {requirement.normalized_name} has no SHA-256 hashes"
+        )
+    if hashes != sorted(set(hashes)):
+        raise LockError(
+            f"{path}:{index}: {requirement.normalized_name} hashes are not sorted/unique"
+        )
+    return tuple(hashes), index
+
+
+def parse_lock_via(lines: list[str], index: int) -> tuple[tuple[str, ...], int]:
+    """Parse the `# via` provenance comment block of one locked package."""
+    via: list[str] = []
+    while index < len(lines):
+        content = comment_body(lines[index])
+        if content is None or not content:
+            break
+        parts = content.split(None, 1)
+        if parts[0] != "via":
+            break
+        index += 1
+        if len(parts) == 2:
+            via.append(parts[1].strip())
+            continue
+        while index < len(lines):
+            entry = comment_body(lines[index])
+            if entry is None or not entry:
+                break
+            via.append(entry)
+            index += 1
+        break
+    return tuple(via), index
 
 
 def parse_lock_entries(path: Path) -> dict[str, LockedRequirement]:
@@ -324,64 +409,20 @@ def parse_lock_entries(path: Path) -> dict[str, LockedRequirement]:
         index += 1
         if not line or line.startswith("#"):
             continue
-        if any(token in line for token in UNSAFE_TOKENS):
-            raise LockError(f"{path}:{index}: unsafe lock directive")
-        if not line.endswith("\\"):
-            raise LockError(f"{path}:{index}: package line must continue to hashes")
-        requirement_line = line[:-1].strip()
-        match = EXACT_REQUIREMENT.fullmatch(requirement_line)
-        if match is None:
-            raise LockError(f"{path}:{index}: invalid locked requirement")
-        requirement = Requirement(match.group("name"), match.group("version"))
+        requirement = parse_lock_header(path, index, line)
         if requirement.normalized_name < previous:
             raise LockError(f"{path}:{index}: packages are not sorted")
         previous = requirement.normalized_name
-        hashes: list[str] = []
-        while index < len(lines):
-            hash_line = lines[index]
-            match_hash = HASH_LINE.fullmatch(hash_line)
-            if match_hash is None:
-                break
-            hashes.append(match_hash.group("digest"))
-            index += 1
-        if not hashes:
-            raise LockError(
-                f"{path}:{index}: {requirement.normalized_name} has no SHA-256 hashes"
-            )
-        if hashes != sorted(set(hashes)):
-            raise LockError(
-                f"{path}:{index}: {requirement.normalized_name} hashes are not sorted/unique"
-            )
+        hashes, index = parse_lock_hashes(path, lines, index, requirement)
         if requirement.normalized_name in packages:
             raise LockError(
                 f"{path}:{index}: duplicate package {requirement.normalized_name}"
             )
-        via: list[str] = []
-        while index < len(lines):
-            stripped = lines[index].strip()
-            if not stripped.startswith("#"):
-                break
-            match_via = VIA_PREFIX.fullmatch(stripped)
-            if match_via is None:
-                break
-            index += 1
-            entry = match_via.group("entry")
-            if entry:
-                via.append(entry.strip())
-                continue
-            while index < len(lines):
-                stripped_entry = lines[index].strip()
-                if not stripped_entry.startswith("#"):
-                    break
-                match_entry = VIA_ENTRY.fullmatch(stripped_entry)
-                if match_entry is None:
-                    break
-                via.append(match_entry.group("entry").strip())
-                index += 1
+        via, index = parse_lock_via(lines, index)
         packages[requirement.normalized_name] = LockedRequirement(
             requirement.version,
-            tuple(hashes),
-            tuple(via),
+            hashes,
+            via,
         )
     if not packages:
         raise LockError(f"{path}: generated lock is empty")
@@ -420,11 +461,14 @@ def verify_pair(source: Path, lock: Path) -> None:
 
 
 def generate() -> None:
+    executable = uv_executable()
     for source, lock in lock_pairs():
-        argv = compile_argv(source)
+        arguments = compile_arguments(source)
+        # Fixed uv executable, literal program name, and list arguments: no shell.
         try:
-            result = subprocess.run(  # noqa: S603
-                argv,
+            result = subprocess.run(  # nosec B603 B607
+                ["uv", *arguments],
+                executable=executable,
                 cwd=REPO_ROOT,
                 capture_output=True,
                 text=True,

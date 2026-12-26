@@ -4,6 +4,8 @@ import json
 import unittest
 from pathlib import Path
 
+from scripts.tests import ci_policy
+
 ROOT = Path(__file__).resolve().parents[2]
 NODE = ROOT / "node"
 
@@ -11,10 +13,11 @@ NODE = ROOT / "node"
 class NodeLinuxAdapterTests(unittest.TestCase):
     def test_optional_dependencies_and_subpath_exports_are_exact(self) -> None:
         package = json.loads((NODE / "package.json").read_text())
-        self.assertEqual(
-            package["optionalDependencies"],
-            {"i2c-bus": "5.2.3", "spi-device": "3.1.2"},
-        )
+        lock = json.loads((NODE / "package-lock.json").read_text())
+        # Exact optional transport pins with reviewed minimums and lock
+        # agreement: a reviewed transport update passes without a test
+        # edit, a downgrade or a dropped dependency does not.
+        ci_policy.assert_optional_transport_pins(self, package, lock)
         self.assertEqual(
             set(package["exports"]), {".", "./linux/spi", "./linux/i2c"}
         )
