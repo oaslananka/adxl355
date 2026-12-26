@@ -16,7 +16,8 @@ hash-locked build/pack closure but omits PlatformIO's web/server stack
 (`starlette`, `uvicorn`, `wsproto`, `anyio`, and `h11`). Only `pio --version`,
 `pio pkg pack`, and `pio run` are supported by the CI environment.
 
-The representative fixture is Arduino Uno (`atmelavr@5.3.0`) and is compile-only.
+The representative fixture is Arduino Uno, with the AVR platform version
+pinned in `embedded/platformio/uno/platformio.ini`, and is compile-only.
 From a clean checkout, install the hash-locked build/pack closure into a fresh
 virtual environment, then run the fixture from the repository root:
 

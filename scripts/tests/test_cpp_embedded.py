@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 from typing import Any, cast
@@ -76,11 +77,55 @@ class CppEmbeddedTests(unittest.TestCase):
             "embedded/arduino/src/adxl355_core.c", manifest["export"]["include"]
         )
         fixture = PLATFORMIO_INI.read_text()
-        self.assertIn("platform = atmelavr@5.3.0", fixture)
+        pattern = r"^platform\s*=\s*(atmelavr)@(\d+\.\d+\.\d+)\s*$"
+        matches = list(re.finditer(pattern, fixture, re.MULTILINE))
+        self.assertEqual(
+            len(matches),
+            1,
+            "platform must be atmelavr pinned to one exact x.y.z version",
+        )
+        match = matches[0]
+        self.assertEqual(match.group(1), "atmelavr")
+        version = tuple(int(part) for part in match.group(2).split("."))
+        self.assertGreaterEqual(version, (5, 3, 0))
         self.assertIn("board = uno", fixture)
         self.assertIn("framework = arduino", fixture)
         self.assertIn("symlink://../../..", fixture)
         self.assertIn("ADXL355_CPP_NO_EXCEPTIONS=1", fixture)
+
+    def test_renovate_custom_manager_matches_platformio_pin(self) -> None:
+        renovate = json.loads((REPO_ROOT / "renovate.json").read_text())
+        managers = renovate.get("customManagers", [])
+        platformio_managers = [
+            manager
+            for manager in managers
+            if isinstance(manager, dict)
+            and any(
+                "platformio" in pattern and ".ini" in pattern
+                for pattern in manager.get("managerFilePatterns", [])
+                if isinstance(pattern, str)
+            )
+        ]
+        self.assertEqual(len(platformio_managers), 1)
+        manager = platformio_managers[0]
+        self.assertEqual(manager.get("customType"), "regex")
+        self.assertEqual(manager.get("datasourceTemplate"), "github-tags")
+        self.assertEqual(
+            manager.get("depNameTemplate"), "platformio/platform-atmelavr"
+        )
+
+        content = PLATFORMIO_INI.read_text()
+        matches = []
+        for pattern in manager.get("matchStrings", []):
+            if isinstance(pattern, str):
+                # Renovate's RE2 uses (?<name>...); Python's re uses (?P<name>...).
+                py_pattern = re.sub(r"\(\?<([A-Za-z_]\w*)>", r"(?P<\1>", pattern)
+                matches.extend(re.finditer(py_pattern, content, re.MULTILINE))
+        self.assertEqual(len(matches), 1)
+        version = matches[0].group("currentValue")
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        parts = tuple(int(part) for part in version.split("."))
+        self.assertGreaterEqual(parts, (5, 3, 0))
 
     def test_embedded_job_is_hosted_hash_locked_and_required(self) -> None:
         jobs = self.load_jobs()
