@@ -50,19 +50,28 @@ metadata or audit file.
 Actions, Python package metadata, Rust, Node.js, and Go every Monday between
 03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released versions wait
 seven days before an update PR opens, and Renovate creates the PR immediately
-after that so pull-request CI can run.
+after that so pull-request CI can run. The concurrent and hourly PR limits leave
+room beyond a few failing PRs, so red updates cannot push the rest of the queue,
+including the weekly group and lock file maintenance, back onto the Dependency
+Dashboard as rate-limited.
 
 All non-major updates arrive together in one weekly PR, and the `go` directives
 of every Go module move together. Major updates open once a month, one PR each,
 after fourteen days on the registry. Node.js and pnpm majors are not opened
-automatically because they are planned runtime upgrades. The lockfile refresh
+automatically because they are planned runtime upgrades, and neither are
+`@types/node` majors: the types describe the API of one Node.js release, while
+`node/package.json` allows Node.js 22 and later, so a major bump could type-check
+code against functions the runtime does not have. The lockfile refresh
 runs monthly, and security advisory PRs open at any time.
 
 Renovate enables GitHub auto-merge on its PRs. GitHub merges a PR only when the
 required `Tests`, `Dependency Audit`, `dependency-review`, and CodeQL checks pass
 on a head that is up to date with `main`, so a failing update stays open for
-review. Each action update keeps an immutable action SHA and a matching semver
-annotation. GitHub rulesets remain the final merge authority.
+review. Renovate keeps its own branches up to date with `main` itself, because
+the default `rebaseWhen=auto` behaviour is not guaranteed once
+`platformAutomerge` is enabled. Each action update keeps an immutable action SHA
+and a matching semver annotation. GitHub rulesets remain the final merge
+authority.
 
 GitHub Dependabot alerts and security graph features remain enabled, but
 `.github/dependabot.yml` is intentionally absent so Dependabot version updates do
