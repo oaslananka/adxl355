@@ -68,21 +68,23 @@ Develop and run tests from the repository root without connected sensor hardware
 For an example, the Python implementation supports a local mock-driven read:
 
 ```bash
-python -m pip install --no-deps -e ./python
-PYTHONPATH=python/src python python/examples/basic_read.py
+python3 -m pip install --no-deps -e ./python
+PYTHONPATH=python/src python3 python/examples/basic_read.py
 ```
 
 <details>
 <summary><strong>Commands for C, C++, Python, Rust, Node.js, Go and optional Linux adapters</strong></summary>
 
-These commands are reproducible from a clean checkout and do not require real
-hardware.
+These commands are reproducible from a clean checkout. Build, test, and
+mock-driven example commands do not require real hardware; the Linux adapter
+example commands called out below open kernel device nodes and need the
+documented bus hardware.
 
 ### Python
 
 ```bash
-python -m pip install --no-deps -e ./python
-PYTHONPATH=python/src python python/examples/basic_read.py
+python3 -m pip install --no-deps -e ./python
+PYTHONPATH=python/src python3 python/examples/basic_read.py
 ```
 
 ### C
@@ -116,9 +118,11 @@ python3 -m venv .venv-platformio
 export PIP_CONFIG_FILE=/dev/null
 export PIP_INDEX_URL=https://pypi.org/simple
 export PIP_EXTRA_INDEX_URL=
-python -m pip install --require-hashes --no-deps --only-binary=:all: \
+python3 -m pip install --require-hashes --no-deps --only-binary=:all: \
   -r requirements/python/platformio.txt
-PLATFORMIO_CORE_DIR="$PWD/.platformio" pio run -d embedded/platformio/uno
+# The core dir must not live inside the repository: the fixture's repo-root
+# library would then claim the framework's SPI.h and the build would fail.
+PLATFORMIO_CORE_DIR="${TMPDIR:-/tmp}/adxl355-platformio" pio run -d embedded/platformio/uno
 ```
 
 This compile proves only the pinned Arduino Uno/AVR package surface. It is not a
@@ -155,7 +159,9 @@ npm run build
 node examples/linux-i2c.mjs --bus 1 --address 29 --bus-hz 100000 --samples 8
 ```
 
-The examples are finite, restore standby, and close native descriptors. Native
+This example command requires the configured `/dev/i2c-*` device node and a
+connected sensor; it does not run on a machine without that hardware. The
+examples are finite, restore standby, and close native descriptors. Native
 module build tools are required when optional adapters are installed.
 
 ### Go
@@ -197,7 +203,7 @@ listed above.
 | **Python** | Core driver, Linux SPI and I2C adapters | Extended FIFO, calibration, self-test and a bounded GPIO/DRDY reference |
 | **Rust** | `no_std` core and optional `embedded-hal` | No public FIFO/self-test/DRDY methods or bundled Linux adapter |
 | **Node.js** | Core driver, optional Linux SPI and I2C adapters | No public FIFO/self-test/DRDY methods |
-| **Go** | Core driver with Linux SPI/I2C adapters | No public FIFO/self-test/DRDY methods; current `main` requires Go ≥1.25 |
+| **Go** | Core driver with Linux SPI/I2C adapters | No public FIFO/self-test/DRDY methods; current `main` requires Go ≥1.26 |
 
 ## Current status
 
