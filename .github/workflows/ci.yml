@@ -163,7 +163,7 @@ jobs:
 
   native-macos:
     name: Native (macOS/arm64)
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: read
     steps:
