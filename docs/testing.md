@@ -128,7 +128,7 @@ npm test
 ### Prerequisites
 
 ```bash
-# Go >= 1.25 (supported CI toolchain: Go 1.26)
+# Go (minimum version in go/go.mod; CI uses a currently supported toolchain)
 ```
 
 ### Running

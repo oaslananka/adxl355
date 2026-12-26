@@ -8,8 +8,8 @@ multiple local scanners that enforce the same policy with duplicate findings.
 
 | Category | Primary control | Enforcement |
 |---|---|---|
-| Dependency updates | Renovate | Weekday, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; seven-day minimum release age and Dependency Dashboard approval for major upgrades |
-| Changed dependencies in pull requests | GitHub Dependency Review | A newly introduced dependency finding at **high severity** or critical severity blocks the PR |
+| Dependency updates | Renovate | Weekly, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; seven-day minimum release age; major upgrades are scheduled monthly and auto-merged only when required checks pass (see `renovate.json` for schedule and rules) |
+| Changed dependencies in pull requests | GitHub Dependency Review | A newly introduced dependency finding at moderate or higher severity blocks the PR (`fail-on-severity` in `.github/workflows/dependency-review.yml` is the configured threshold) |
 | Static application security testing | CodeQL | Required analysis for C/C++, Python, JavaScript/TypeScript, and Go on pull requests, `main`, and a weekly schedule |
 | Secret prevention | GitHub secret scanning and push protection | Repository setting; secrets are blocked before push where GitHub can identify them |
 | Release inventory | Syft through `anchore/sbom-action` | SPDX JSON SBOM generated from the verified release artifacts |
@@ -341,10 +341,12 @@ module/standard-library findings that are not callable by this project. Renovate
 vulnerability alerts remain immediate
 and do not wait for the normal update schedule.
 
-The Go module requires Go 1.25 or newer to use `golang.org/x/sys v0.44.0`,
-which fixes `GO-2026-5024` in its Windows-only package. Go CI and release
-checks run on a currently supported Go 1.26 toolchain. The previous Go 1.21
-minimum and expired OSV exceptions were removed rather than suppressing a
-known dependency advisory. `govulncheck` remains the authoritative Go
-call-reachability check. The Windows-specific standard-library advisory
-`GO-2025-3750` is also addressed by the newer supported Go toolchain.
+The Go module floor and the `golang.org/x/sys` minimum are declared in
+`go/go.mod`. They are kept at versions that address known reachable dependency
+and standard-library advisories, including the Windows-only `golang.org/x/sys`
+advisory `GO-2026-5024` and the Windows-specific standard-library advisory
+`GO-2025-3750` that were previously tracked here. Go CI and release checks use
+a currently supported Go toolchain configured in the workflows. The previous
+Go 1.21 minimum and expired OSV exceptions were removed rather than suppressing
+a known dependency advisory. `govulncheck` remains the authoritative Go
+call-reachability check.

@@ -263,7 +263,6 @@ class SupplyChainTests(unittest.TestCase):
             "Dependency Review",
             "CodeQL",
             "Grype",
-            "high severity",
             "full commit SHA",
             "GitHub OIDC",
             "trusted publishing",
@@ -275,6 +274,41 @@ class SupplyChainTests(unittest.TestCase):
         self.assertIn("npm", text)
         self.assertIn("crates.io", text)
         self.assertIn("Go", text)
+
+    def test_dependency_review_severity_matches_workflow_policy(self) -> None:
+        workflow = load_yaml(WORKFLOWS / "dependency-review.yml")
+        steps = workflow["jobs"]["dependency-review"]["steps"]
+        review = next(
+            step
+            for step in steps
+            if str(step.get("uses", "")).startswith("actions/dependency-review-action@")
+        )
+        severity = str(review["with"]["fail-on-severity"])
+        self.assertIn(severity, {"low", "moderate", "high", "critical"})
+
+        text = SUPPLY_CHAIN_DOC.read_text(encoding="utf-8")
+        row_match = re.search(
+            r"(?m)^\|[^\n]*Dependency Review[^\n]*\|[^\n]*$",
+            text,
+        )
+        self.assertIsNotNone(row_match, "Dependency Review table row missing")
+        row = row_match.group(0)
+        self.assertRegex(
+            row.lower(),
+            rf"\b{re.escape(severity.lower())}\b",
+            f"Dependency Review row must mention configured fail-on-severity {severity!r}: {row}",
+        )
+
+        gate_match = re.search(
+            r"(?m)^Pull requests are blocked when Dependency Review.*$",
+            text,
+        )
+        self.assertIsNotNone(gate_match, "Dependency Review gate prose missing")
+        self.assertRegex(
+            gate_match.group(0).lower(),
+            rf"\b{re.escape(severity.lower())}\b",
+            f"Dependency Review gate prose must mention configured fail-on-severity {severity!r}: {gate_match.group(0)}",
+        )
 
     def test_scorecard_is_bounded_pinned_and_least_privilege(self) -> None:
         workflow = load_yaml(SCORECARD)
