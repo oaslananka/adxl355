@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, cast
@@ -10,7 +13,6 @@ import yaml  # type: ignore[import-untyped]
 from scripts.generate_python_locks import LOCK_ROOT, parse_lock
 from scripts.tests import ci_policy
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 CPP_HEADER = REPO_ROOT / "cpp" / "include" / "adxl355" / "adxl355.hpp"
@@ -19,6 +21,8 @@ ARDUINO_ADAPTER = (
 )
 PLATFORMIO_INI = REPO_ROOT / "embedded" / "platformio" / "uno" / "platformio.ini"
 LIBRARY_JSON = REPO_ROOT / "library.json"
+RETRY_SCRIPT = REPO_ROOT / "scripts" / "retry.sh"
+RETRY_PREFIX = 'scripts/retry.sh --attempts 4 --pauses "5 15 30" --'
 
 
 class CppEmbeddedTests(unittest.TestCase):
@@ -119,6 +123,142 @@ class CppEmbeddedTests(unittest.TestCase):
         self.assertIn("Verify command-scoped PlatformIO dependency boundary", rendered)
         self.assertIn("u.find_spec(p) is None", commands)
         self.assertIn("pio --version", commands)
+
+    def test_embedded_pack_and_install_retry_but_compile_runs_once(self) -> None:
+        # A short network failure in the two steps that download must be
+        # retried through the shared helper; the compile and the archive
+        # content checks must run exactly once, unweakened.
+        embedded = self.load_jobs()["embedded"]
+        steps = {
+            str(step.get("name", "")): step
+            for step in embedded["steps"]
+            if isinstance(step, dict)
+        }
+        pack = str(steps["Verify Arduino library package contents"]["run"])
+        install = str(steps["Install PlatformIO packages for Uno fixture"]["run"])
+        compile_once = str(steps["Compile exception-free Arduino Uno fixture"]["run"])
+
+        self.assertEqual(pack.count("scripts/retry.sh"), 1)
+        self.assertIn(
+            f"{RETRY_PREFIX} pio pkg pack . "
+            "--output artifacts/platformio/adxl355-arduino.tar.gz",
+            pack,
+        )
+        self.assertEqual(
+            install.strip(),
+            f"{RETRY_PREFIX} pio pkg install -d embedded/platformio/uno",
+        )
+        self.assertNotIn("scripts/retry.sh", compile_once)
+        self.assertEqual(compile_once.strip(), "pio run -d embedded/platformio/uno")
+
+        # The archive checks stay exactly as they were and run once, on
+        # the single archive the retried pack produced.
+        self.assertEqual(pack.count("tar -tzf"), 1)
+        self.assertIn(
+            "tar -tzf artifacts/platformio/adxl355-arduino.tar.gz "
+            "> artifacts/platformio/contents.txt",
+            pack,
+        )
+        for entry in (
+            "c/src/adxl355.c",
+            "cpp/include/adxl355/adxl355.hpp",
+            "embedded/arduino/include/adxl355/arduino_spi.hpp",
+        ):
+            self.assertEqual(pack.count(f"grep -Fx '{entry}'"), 1, entry)
+        self.assertIn(
+            "if grep -E '(^|/)(node_modules|target|build|dist|artifacts)/' "
+            "artifacts/platformio/contents.txt; then",
+            pack,
+        )
+
+        for name in (
+            "Verify Arduino library package contents",
+            "Install PlatformIO packages for Uno fixture",
+            "Compile exception-free Arduino Uno fixture",
+        ):
+            self.assertEqual(
+                steps[name].get("env"),
+                {"PLATFORMIO_CORE_DIR": "${{ runner.temp }}/platformio"},
+                name,
+            )
+        for step in embedded["steps"]:
+            self.assertNotIn("continue-on-error", step)
+
+
+class RetryScriptTests(unittest.TestCase):
+    """Behaviour of scripts/retry.sh itself, without real pauses."""
+
+    @staticmethod
+    def run_retry(
+        command: list[str], *, attempts: int, pauses: str
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                str(RETRY_SCRIPT),
+                "--attempts",
+                str(attempts),
+                "--pauses",
+                pauses,
+                "--",
+                *command,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_command_that_fails_twice_then_succeeds_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            counter = Path(temp) / "attempts.txt"
+            probe = (
+                'n=0; if [ -f "$1" ]; then n=$(cat "$1"); fi; '
+                'n=$((n + 1)); printf "%s" "$n" > "$1"; '
+                '[ "$n" -ge 3 ]'
+            )
+            result = self.run_retry(
+                ["sh", "-c", probe, "probe", str(counter)],
+                attempts=4,
+                pauses="0 0 0",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(counter.read_text(), "3")
+            self.assertIn("attempt 1 of 4 failed", result.stderr)
+            self.assertIn("attempt 2 of 4 failed", result.stderr)
+
+    def test_command_that_never_succeeds_keeps_its_exit_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            counter = Path(temp) / "attempts.txt"
+            result = self.run_retry(
+                ["sh", "-c", 'printf x >> "$1"; exit 42', "probe", str(counter)],
+                attempts=3,
+                pauses="0 0",
+            )
+            self.assertEqual(result.returncode, 42)
+            # Exactly the configured number of attempts, no more, no less.
+            self.assertEqual(counter.read_text(), "xxx")
+            for attempt in (1, 2, 3):
+                self.assertIn(f"attempt {attempt} of 3 failed", result.stderr)
+
+    def test_arguments_with_spaces_arrive_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "argv.txt"
+            result = self.run_retry(
+                [
+                    sys.executable,
+                    "-c",
+                    "import pathlib, sys; "
+                    "pathlib.Path(sys.argv[1]).write_text('\\n'.join(sys.argv[2:]))",
+                    str(output),
+                    "two words",
+                    "three four",
+                ],
+                attempts=1,
+                pauses="",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                output.read_text().splitlines(), ["two words", "three four"]
+            )
 
 
 if __name__ == "__main__":

@@ -456,7 +456,7 @@ jobs:
           PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
         run: |
           mkdir -p artifacts/platformio
-          pio pkg pack . --output artifacts/platformio/adxl355-arduino.tar.gz
+          scripts/retry.sh --attempts 4 --pauses "5 15 30" -- pio pkg pack . --output artifacts/platformio/adxl355-arduino.tar.gz
           tar -tzf artifacts/platformio/adxl355-arduino.tar.gz > artifacts/platformio/contents.txt
           grep -Fx 'c/src/adxl355.c' artifacts/platformio/contents.txt
           grep -Fx 'cpp/include/adxl355/adxl355.hpp' artifacts/platformio/contents.txt
@@ -465,6 +465,10 @@ jobs:
             echo 'Generated or build-only content leaked into the Arduino package' >&2
             exit 1
           fi
+      - name: Install PlatformIO packages for Uno fixture
+        env:
+          PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
+        run: scripts/retry.sh --attempts 4 --pauses "5 15 30" -- pio pkg install -d embedded/platformio/uno
       - name: Compile exception-free Arduino Uno fixture
         env:
           PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
