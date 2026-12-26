@@ -380,4 +380,4 @@ supply-chain analysis, which is distinct from the Best Practices badge.
 
 ## License
 
-MIT
+[GPL-3.0-only](LICENSE)

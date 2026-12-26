@@ -87,9 +87,9 @@ class PublicDocumentationTests(unittest.TestCase):
 
     def test_quick_start_uses_reproducible_commands(self) -> None:
         text = README.read_text()
-        self.assertIn("python -m pip install --no-deps -e ./python", text)
+        self.assertIn("python3 -m pip install --no-deps -e ./python", text)
         self.assertIn(
-            "PYTHONPATH=python/src python python/examples/basic_read.py", text
+            "PYTHONPATH=python/src python3 python/examples/basic_read.py", text
         )
         self.assertIn("npm ci --ignore-scripts", text)
         self.assertNotIn("npm install\n", text)

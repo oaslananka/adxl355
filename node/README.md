@@ -125,4 +125,4 @@ documented `0x1D` and `0x53` values, `--bus-hz` to 100000, 400000, 1000000, or
 - [Repository](https://github.com/oaslananka/adxl355)
 - [Changelog](https://github.com/oaslananka/adxl355/blob/main/CHANGELOG.md)
 - [Security policy](https://github.com/oaslananka/adxl355/security/policy)
-- [MIT license](https://github.com/oaslananka/adxl355/blob/main/LICENSE)
+- [GPL-3.0-only license](https://github.com/oaslananka/adxl355/blob/main/LICENSE)
