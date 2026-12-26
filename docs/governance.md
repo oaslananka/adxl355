@@ -15,16 +15,18 @@ not an agreement to appoint additional maintainers.
   request. Contributors are responsible for the changes they propose, the
   source they are authorized to submit, tests, and compatibility documentation.
   No outside contributor is currently required to operate the repository.
-- **Automation:** Renovate opens limited dependency PRs; GitHub Actions runs
-  the test, quality, security and dependency checks; Mergify may merge only
-  eligible, policy-labeled updates after the protected branch gates pass.
-  Automation has no authority to waive those gates or claim hardware testing.
+- **Automation:** Renovate opens dependency update PRs and enables GitHub
+  auto-merge for them as configured in `renovate.json`; GitHub Actions runs the
+  test, quality, security and dependency checks. GitHub merges an auto-merge PR
+  only after the required protected branch checks pass. Automation has no
+  authority to waive those gates or claim hardware testing.
 
 Issues and pull requests are the decision record. The maintainer can accept a
 proposal after the required automated checks are successful and any review
-threads are resolved. **An independent human review is not required.** Major,
-security-sensitive and release changes need an explicit maintainer decision;
-minor eligible dependency fixes may follow the protected automated queue.
+threads are resolved. **An independent human review is not required.** Major
+project, security-sensitive, and release changes need an explicit maintainer
+decision; dependency updates (including majors) follow the Renovate and
+protected-check rules documented in `docs/security/supply-chain.md`.
 
 ## Security and releases
 

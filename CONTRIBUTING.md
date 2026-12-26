@@ -43,8 +43,10 @@ If a change cannot be tested automatically, explain the limitation in its PR.
 The repository is maintained by one owner (see [governance](docs/governance.md)). Pull requests are accepted through
 required automated CI and security checks under the protected `main` ruleset;
 an additional independent human approval is **not** a prerequisite. Review
-threads must be resolved, and breaking, security-sensitive, or release changes
-receive explicit maintainer evaluation rather than unconditional automerge.
+threads must be resolved. Major project, security-sensitive, and release
+changes proposed by contributors need explicit maintainer evaluation; dependency
+updates (including majors) follow the Renovate and protected-check rules
+documented in [docs/security/supply-chain.md](docs/security/supply-chain.md).
 
 ## Coding Standards
 

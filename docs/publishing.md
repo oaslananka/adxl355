@@ -73,7 +73,7 @@ same workflow run; they do not rebuild Python or npm packages. The Rust job
 repackages the exact tagged source and requires its `.crate` SHA-256 to equal the
 previously verified artifact before requesting a short-lived crates.io credential.
 
-Publication jobs use GitHub-hosted `ubuntu-24.04` runners with only:
+Publication jobs use the GitHub-hosted runner configured in `.github/workflows/release.yml` with only:
 
 ```yaml
 permissions:

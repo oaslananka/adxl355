@@ -160,9 +160,10 @@ functions. They do not duplicate register constants or formulas. The Arduino
 layer adds only a Mode 0 `SPIClass` bus adapter and forwarding headers; its bridge
 compiles the authoritative `c/src/adxl355.c` once.
 
-The representative embedded build is Arduino Uno with PlatformIO Core 6.1.19 and
-`atmelavr@5.3.0`. It is a required GitHub-hosted compile/package fixture, not a
-physical hardware test. Boards, frameworks, interrupt behavior, and electrical
+The representative embedded build is Arduino Uno with the PlatformIO Core
+version pinned in `requirements/python/platformio.in` and `atmelavr@5.3.0`.
+It is a required GitHub-hosted compile/package fixture, not a physical
+hardware test. Boards, frameworks, interrupt behavior, and electrical
 fixtures not built or measured here remain unsupported claims.
 
 ## Exact Transport Contract

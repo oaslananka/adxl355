@@ -8,8 +8,8 @@ multiple local scanners that enforce the same policy with duplicate findings.
 
 | Category | Primary control | Enforcement |
 |---|---|---|
-| Dependency updates | Renovate | Weekday, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; seven-day minimum release age and Dependency Dashboard approval for major upgrades |
-| Changed dependencies in pull requests | GitHub Dependency Review | A newly introduced dependency finding at **high severity** or critical severity blocks the PR |
+| Dependency updates | Renovate | Weekly, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; minimum release age before PRs open (seven days for non-major updates, fourteen days for majors); major upgrades are scheduled monthly and auto-merged only when required checks pass (see `renovate.json` for schedule and rules) |
+| Changed dependencies in pull requests | GitHub Dependency Review | A newly introduced dependency finding at moderate or higher severity blocks the PR (`fail-on-severity` in `.github/workflows/dependency-review.yml` is the configured threshold) |
 | Static application security testing | CodeQL | Required analysis for C/C++, Python, JavaScript/TypeScript, and Go on pull requests, `main`, and a weekly schedule |
 | Secret prevention | GitHub secret scanning and push protection | Repository setting; secrets are blocked before push where GitHub can identify them |
 | Release inventory | Syft through `anchore/sbom-action` | SPDX JSON SBOM generated from the verified release artifacts |
@@ -49,21 +49,22 @@ metadata or audit file.
 `renovate.json` is the single version-update bot configuration. It scans GitHub
 Actions, Python package metadata, the hash-locked Python tooling under
 `requirements/python/`, Rust, Node.js, and Go every Monday between
-03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released versions wait
-seven days before an update PR opens, and Renovate creates the PR immediately
-after that so pull-request CI can run. The concurrent and hourly PR limits leave
-room beyond a few failing PRs, so red updates cannot push the rest of the queue,
-including the weekly group and lock file maintenance, back onto the Dependency
-Dashboard as rate-limited.
+03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released non-major
+versions wait seven days before an update PR opens; major updates wait fourteen
+days (see `minimumReleaseAge` in `renovate.json`). Renovate creates the PR
+immediately after that wait so pull-request CI can run. The concurrent and
+hourly PR limits leave room beyond a few failing PRs, so red updates cannot push
+the rest of the queue, including the weekly group and lock file maintenance,
+back onto the Dependency Dashboard as rate-limited.
 
 All non-major updates arrive together in one weekly PR, and the `go` directives
 of every Go module move together. Major updates open once a month, one PR each,
 after fourteen days on the registry. Node.js and pnpm majors are not opened
 automatically because they are planned runtime upgrades, and neither are
 `@types/node` majors: the types describe the API of one Node.js release, while
-`node/package.json` allows Node.js 22 and later, so a major bump could type-check
-code against functions the runtime does not have. The lockfile refresh
-runs monthly, and security advisory PRs open at any time.
+`node/package.json` allows Node.js 22 or >= 24 (Node.js 23 is excluded), so a
+major bump could type-check code against functions the runtime does not have.
+The lockfile refresh runs monthly, and security advisory PRs open at any time.
 
 Renovate enables GitHub auto-merge on its PRs. GitHub merges a PR only when the
 required `Tests`, `Dependency Audit`, `dependency-review`, and CodeQL checks pass
@@ -94,7 +95,8 @@ self-hosted HIL workflow are installed from reviewed files below
 `requirements/python/` with `pip --require-hashes`. Separate lock groups reflect
 the actual trust and runtime boundaries: the Python test matrix, Python 3.12
 quality/build tools, Python 3.11 cross-language verification, Python 3.11 release
-builds, HIL build tooling, and SPI/I2C adapters.
+builds, HIL build tooling, SPI/I2C adapters, and the command-scoped PlatformIO
+tooling.
 
 Each `.in` file is a small, sorted list of exact direct tool pins only.
 The resolver selects transitive packages, including Python-version marker
@@ -106,8 +108,10 @@ PlatformIO exclusions). It rejects ranges, direct URLs, alternate indexes,
 trusted hosts, credentials, duplicates, and unsorted inputs before compiling.
 Generated `.txt` files contain no timestamp, index URL, or environment-specific
 secret, and each header records the exact `uv pip compile` command that produced
-it. Workflows ignore host pip configuration and explicitly use only
-`https://pypi.org/simple`, so an inherited mirror or extra index cannot silently
+it. The CI, HIL, and release workflows ignore host pip configuration
+(`PIP_CONFIG_FILE=/dev/null`, empty `PIP_EXTRA_INDEX_URL`) and explicitly use
+only `https://pypi.org/simple`, and every workflow lock install uses
+`--require-hashes`, so an inherited mirror or extra index cannot silently
 supply a different file.
 
 Check public PyPI for newer versions, then regenerate only after reviewing the
@@ -175,9 +179,10 @@ and full CI. A local `renovate --platform=local` debug run confirms that the
 indirect lock entries are disabled while direct pins are proposed and that the
 pip-compile refresh branch is registered for `lockFileMaintenance`.
 
-The seven-day waiting policy is enforced by Renovate's `minimumReleaseAge`, with
-`vulnerabilityAlerts.minimumReleaseAge: null` so security fixes can open a pull
-request immediately. `uv pip compile --exclude-newer` was evaluated as a
+The release-age waiting policy is enforced by Renovate's `minimumReleaseAge`
+(seven days for non-major updates, fourteen days for majors; see `renovate.json`),
+with `vulnerabilityAlerts.minimumReleaseAge: null` so security fixes can open a
+pull request immediately. `uv pip compile --exclude-newer` was evaluated as a
 resolver-level waiting mechanism and deliberately not added: uv does accept a
 relative age, but it filters every candidate inside resolution and has no
 security-advisory bypass, so a security-fixed release would be unavailable until
@@ -190,18 +195,20 @@ distributed as a source archive; HIL installs the locked build tools first, then
 installs the hash-verified adapter with `--no-build-isolation --no-deps`.
 
 The PlatformIO lock is a second, command-scoped exception to a full upstream
-runtime closure. PlatformIO Core 6.1.19 declares `starlette<0.53`, `uvicorn<0.41`,
-and `wsproto==1.*` for its web/server features. Starlette versions below 1.1.0 are
-affected by [GHSA-wqp7-x3pw-xc5r](https://github.com/advisories/GHSA-wqp7-x3pw-xc5r),
-and versions below 1.3.1 are affected by
-[GHSA-82w8-qh3p-5jfq](https://github.com/advisories/GHSA-82w8-qh3p-5jfq), so no
-patched Starlette release satisfies PlatformIO's declared range. The required CI
-job therefore installs a reviewed command-scoped closure only for `pio --version`,
-`pio pkg pack`, and `pio run`. It explicitly verifies that Starlette, Uvicorn,
-wsproto, AnyIO, and h11 are absent. PlatformIO Home, web/server, remote-agent, and
-other commands outside that tested surface are not supported by this environment.
-A future PlatformIO release may restore a full dependency closure only after its
-metadata permits patched packages and the same package/build tests pass.
+runtime closure. The PlatformIO Core version pinned in
+`requirements/python/platformio.in` declares web/server dependencies that
+the tested commands never use, so the lock deliberately omits starlette,
+uvicorn, wsproto, anyio, h11, and typing-extensions (the `platformio` entry
+of the `COMPILE_ARGS` table in `scripts/generate_python_locks.py`). The
+required CI job therefore installs a reviewed command-scoped closure and
+tests only `pio --version`, `pio pkg pack`, and `pio run`. It verifies
+through the `PLATFORMIO_ABSENT_PACKAGES` list in `.github/workflows/ci.yml`
+that the declared-but-omitted starlette, uvicorn, and wsproto stay absent,
+and the embedded lock test requires starlette, uvicorn, wsproto, anyio, and
+h11 to stay out of the lock. PlatformIO Home, web/server, remote-agent, and
+other commands outside that tested surface are not supported by this
+environment. A future PlatformIO release may restore a full dependency
+closure only after the same package/build tests pass.
 
 Repository-local editable installs and locally built wheel smoke tests are not
 external downloads; they remain separate, dependency-free, and use
@@ -213,7 +220,7 @@ credential is used.
 Every external `uses:` reference is pinned to a **full commit SHA**. A version
 comment beside the SHA records the reviewed upstream release.
 
-Dependabot groups GitHub Actions updates. When reviewing an action update:
+Renovate manages GitHub Actions updates (see `renovate.json`, which also pins action digests to semver comments). When reviewing an action update:
 
 1. confirm the commit belongs to the expected upstream release tag;
 2. read release notes and breaking changes;
@@ -295,7 +302,7 @@ The default registry authentication model is **trusted publishing** with no long
 
 Registry publishing is disabled unless the repository variable
 `REGISTRY_PUBLISHING_ENABLED` equals `true`. When enabled, each registry job runs
-after aggregate scanning, on `ubuntu-24.04`, through the protected `release`
+after aggregate scanning, on the GitHub-hosted runner configured in `.github/workflows/release.yml`, through the protected `release`
 environment, with only `contents: read` and `id-token: write`. The workflow does
 not reference a PyPI, npm, or Cargo token secret.
 
@@ -343,10 +350,13 @@ module/standard-library findings that are not callable by this project. Renovate
 vulnerability alerts remain immediate
 and do not wait for the normal update schedule.
 
-The Go module requires Go 1.25 or newer to use `golang.org/x/sys v0.44.0`,
-which fixes `GO-2026-5024` in its Windows-only package. Go CI and release
-checks run on a currently supported Go 1.26 toolchain. The previous Go 1.21
-minimum and expired OSV exceptions were removed rather than suppressing a
-known dependency advisory. `govulncheck` remains the authoritative Go
-call-reachability check. The Windows-specific standard-library advisory
-`GO-2025-3750` is also addressed by the newer supported Go toolchain.
+The Go module floor and the `golang.org/x/sys` minimum are declared in
+`go/go.mod`. They are kept at versions that address known reachable dependency
+and standard-library advisories, including the Windows-only `golang.org/x/sys`
+advisory `GO-2026-5024` and the Windows-specific standard-library advisory
+`GO-2025-3750` that were previously tracked here. Go CI and release checks
+use the current toolchain configured in the workflows, and the `go-oldest`
+job (`Go (oldest supported)`) tests the version of the `go` directive
+declared in `go/go.mod`. The previous unconditional Go floor and expired OSV
+exceptions were removed rather than suppressing a known dependency advisory.
+`govulncheck` remains the authoritative Go call-reachability check.
