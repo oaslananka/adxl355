@@ -16,10 +16,21 @@ hash-locked build/pack closure but omits PlatformIO's vulnerable web/server stac
 (`starlette`, `uvicorn`, `wsproto`, `anyio`, and `h11`). Only `pio --version`,
 `pio pkg pack`, and `pio run` are supported by the CI environment.
 
-The representative fixture is Arduino Uno (`atmelavr@5.3.0`) and is compile-only:
+The representative fixture is Arduino Uno (`atmelavr@5.3.0`) and is compile-only.
+From a clean checkout, install the hash-locked build/pack closure into a fresh
+virtual environment, then run the fixture from the repository root:
 
 ```bash
-pio run -d embedded/platformio/uno
+python3 -m venv .venv-platformio
+. .venv-platformio/bin/activate
+export PIP_CONFIG_FILE=/dev/null
+export PIP_INDEX_URL=https://pypi.org/simple
+export PIP_EXTRA_INDEX_URL=
+python3 -m pip install --require-hashes --no-deps --only-binary=:all: \
+  -r requirements/python/platformio.txt
+# The core dir must not live inside the repository: the fixture's repo-root
+# library would then claim the framework's SPI.h and the build would fail.
+PLATFORMIO_CORE_DIR="${TMPDIR:-/tmp}/adxl355-platformio" pio run -d embedded/platformio/uno
 ```
 
 This proves AVR/Arduino compilation, `-fno-exceptions` compatibility, package

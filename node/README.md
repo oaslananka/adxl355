@@ -40,7 +40,8 @@ Linux adapter transports below are the hardware entry points.
 ## Optional Linux SPI and I2C adapters
 
 The core package still accepts any user-provided `Transport`. Maintained Linux
-adapters are available through subpath exports:
+adapters are available through the `@oaslananka/adxl355/linux/spi` and
+`@oaslananka/adxl355/linux/i2c` subpath exports.
 
 `spi-device@3.1.2` and `i2c-bus@5.2.3` are exact optional dependencies. A default
 npm install attempts to build them with `node-gyp`; Linux users need Python, a C++
@@ -124,4 +125,4 @@ documented `0x1D` and `0x53` values, `--bus-hz` to 100000, 400000, 1000000, or
 - [Repository](https://github.com/oaslananka/adxl355)
 - [Changelog](https://github.com/oaslananka/adxl355/blob/main/CHANGELOG.md)
 - [Security policy](https://github.com/oaslananka/adxl355/security/policy)
-- [MIT license](https://github.com/oaslananka/adxl355/blob/main/LICENSE)
+- [GPL-3.0-only license](https://github.com/oaslananka/adxl355/blob/main/LICENSE)
