@@ -69,6 +69,7 @@ jobs:
           python -m pip install --disable-pip-version-check \
             --require-hashes --no-deps --only-binary=:all: \
             -r requirements/python/ci-test.txt
+          python -m pip check
 
       - name: Set up Rust with Clippy
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable 2026-07-16

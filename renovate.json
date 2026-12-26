@@ -10,16 +10,21 @@
     "pep621",
     "cargo",
     "npm",
-    "gomod"
+    "gomod",
+    "pip-compile"
   ],
   "ignorePaths": [
-    "requirements/python/**",
     "**/node_modules/**",
     "**/target/**",
     "**/build/**",
     "**/dist/**",
     "artifacts/**"
   ],
+  "pip-compile": {
+    "managerFilePatterns": [
+      "/^requirements\\/python\\/[^/]+\\.txt$/"
+    ]
+  },
   "timezone": "Europe/Istanbul",
   "schedule": [
     "* 3-6 * * 1"

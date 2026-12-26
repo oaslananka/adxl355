@@ -9,10 +9,14 @@ from typing import Any, cast
 from scripts.generate_python_locks import (
     LOCK_ROOT,
     LockError,
+    compile_argv,
     latest_report,
     parse_input,
     parse_lock,
+    recorded_command,
     verify,
+    verify_hashes,
+    verify_pair,
 )
 
 
@@ -96,12 +100,115 @@ class PythonLockTests(unittest.TestCase):
         }.items():
             self.assertEqual(packages[name][0], version)
 
-    def test_custom_locks_use_generator_not_renovate(self) -> None:
+    def test_renovate_updates_locks_through_the_pip_compile_manager(self) -> None:
         data = cast(dict[str, Any], json.loads(RENOVATE.read_text()))
         self.assertIn("pep621", data["enabledManagers"])
+        self.assertIn("pip-compile", data["enabledManagers"])
         self.assertEqual(data["minimumReleaseAge"], "7 days")
-        self.assertIn("requirements/python/**", data["ignorePaths"])
+        # The pip-compile manager matches the generated .txt files only; it
+        # re-runs the uv command recorded in the header so the reviewed .in
+        # and the hashed .txt change in the same pull request.
+        self.assertNotIn("requirements/python/**", data["ignorePaths"])
+        patterns = data["pip-compile"]["managerFilePatterns"]
+        self.assertTrue(
+            any(
+                re.fullmatch(pattern.strip("/"), "requirements/python/ci-test.txt")
+                for pattern in patterns
+            )
+        )
+        self.assertFalse(
+            any(
+                re.fullmatch(pattern.strip("/"), "requirements/python/ci-test.in")
+                for pattern in patterns
+            )
+        )
         self.assertFalse((REPO_ROOT / ".github" / "dependabot.yml").exists())
+
+    def test_every_lock_header_records_the_command_renovate_reruns(self) -> None:
+        for source, lock in (
+            (path, path.with_suffix(".txt")) for path in sorted(LOCK_ROOT.glob("*.in"))
+        ):
+            with self.subTest(group=source.stem):
+                self.assertEqual(recorded_command(lock), compile_argv(source))
+
+    def test_verify_reports_a_version_mismatch_between_input_and_lock(self) -> None:
+        source = LOCK_ROOT / "ci-test.in"
+        temporary = LOCK_ROOT / "mismatch-test.txt"
+        try:
+            content = (LOCK_ROOT / "ci-test.txt").read_text(encoding="utf-8")
+            temporary.write_text(
+                content.replace("pytest==9.1.1", "pytest==9.0.0", 1),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(LockError, "does not match"):
+                verify_pair(source, temporary)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def test_verify_reports_a_header_command_renovate_could_not_rerun(self) -> None:
+        source = LOCK_ROOT / "ci-test.in"
+        temporary = LOCK_ROOT / "header-test.txt"
+        try:
+            lines = (LOCK_ROOT / "ci-test.txt").read_text(encoding="utf-8").splitlines()
+            # Same locked packages, but without --python-version: Renovate
+            # would run this command with a different Python resolution.
+            lines[1] = (
+                "#    uv pip compile --generate-hashes"
+                " --output-file=requirements/python/ci-test.txt"
+                " requirements/python/ci-test.in"
+            )
+            temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(LockError, "recorded command"):
+                verify_pair(source, temporary)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def test_verify_reports_a_changed_hash_set(self) -> None:
+        # Offline proof that the repository hash check compares each locked
+        # hash set with an independent source (in CI: the public PyPI release
+        # files), not just the lock's own structure.
+        locked: dict[tuple[str, str], tuple[str, ...]] = {}
+        for path in sorted(LOCK_ROOT.glob("*.txt")):
+            for name, (version, hashes) in parse_lock(path).items():
+                locked[(name, version)] = hashes
+        tampered = {"done": False}
+
+        def lookup(requirement: object) -> list[str]:
+            name = getattr(requirement, "normalized_name")
+            version = getattr(requirement, "version")
+            hashes = list(locked[(name, version)])
+            if name == "pytest" and not tampered["done"]:
+                tampered["done"] = True
+                hashes[0] = "0" * 64
+            return hashes
+
+        verify_hashes(
+            lambda requirement: list(
+                locked[(requirement.normalized_name, requirement.version)]
+            )
+        )
+        with self.assertRaisesRegex(LockError, "hashes do not match"):
+            verify_hashes(lookup)
+        self.assertTrue(tampered["done"])
+
+    def test_workflow_hash_verification_compares_against_pypi(self) -> None:
+        text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("generate_python_locks.py --verify-hashes", text)
+        self.assertIn("generate_python_locks.py --verify", text)
+
+    def test_workflow_lock_installs_run_pip_check(self) -> None:
+        # Pins are reviewed per package, so CI must also notice a set of
+        # individually pinned versions that no longer fits together.
+        for workflow in ("ci.yml", "hil.yml", "release.yml", "sonar.yml"):
+            text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+            self.assertIn("pip check", text, workflow)
+        embedded = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        # The PlatformIO environment deliberately lacks its web/server stack;
+        # pip check must still fail for anything besides those known gaps.
+        self.assertIn(
+            "requires (starlette|uvicorn|wsproto), which is not installed",
+            embedded,
+        )
 
     def test_latest_report_is_read_only_grouped_and_deduplicated(self) -> None:
         seen: list[str] = []

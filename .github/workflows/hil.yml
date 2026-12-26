@@ -139,6 +139,9 @@ jobs:
           --require-hashes --no-deps --only-binary=:all:
           -r requirements/python/hil-i2c.txt
 
+      - name: Check locked HIL environment
+        run: python -m pip check
+
       - name: Run SPI HIL sequence
         if: inputs.transport == 'spi'
         env:

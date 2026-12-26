@@ -8,7 +8,7 @@ multiple local scanners that enforce the same policy with duplicate findings.
 
 | Category | Primary control | Enforcement |
 |---|---|---|
-| Dependency updates | Renovate | Weekday, rate-limited PRs for GitHub Actions, Python package metadata, Rust, Node.js, and Go; seven-day minimum release age and Dependency Dashboard approval for major upgrades |
+| Dependency updates | Renovate | Weekday, rate-limited PRs for GitHub Actions, Python package metadata, hash-locked Python tool requirements, Rust, Node.js, and Go; seven-day minimum release age and Dependency Dashboard approval for major upgrades |
 | Changed dependencies in pull requests | GitHub Dependency Review | A newly introduced dependency finding at **high severity** or critical severity blocks the PR |
 | Static application security testing | CodeQL | Required analysis for C/C++, Python, JavaScript/TypeScript, and Go on pull requests, `main`, and a weekly schedule |
 | Secret prevention | GitHub secret scanning and push protection | Repository setting; secrets are blocked before push where GitHub can identify them |
@@ -47,7 +47,8 @@ metadata or audit file.
 ## Renovate maintenance policy
 
 `renovate.json` is the single version-update bot configuration. It scans GitHub
-Actions, Python package metadata, Rust, Node.js, and Go every Monday between
+Actions, Python package metadata, the hash-locked Python tooling under
+`requirements/python/`, Rust, Node.js, and Go every Monday between
 03:00 and 07:00 in the `Europe/Istanbul` timezone. Newly released versions wait
 seven days before an update PR opens, and Renovate creates the PR immediately
 after that so pull-request CI can run. The concurrent and hourly PR limits leave
@@ -96,38 +97,59 @@ quality/build tools, Python 3.11 cross-language verification, Python 3.11 releas
 builds, HIL build tooling, and SPI/I2C adapters.
 
 Each `.in` file is an explicit, sorted list of exact direct and transitive package
-versions. `scripts/generate_python_locks.py` uses only the Python standard library
-to read the public PyPI JSON API and records every non-yanked release-file SHA-256
-for each reviewed version. It rejects ranges, direct URLs, alternate indexes,
-trusted hosts, credentials, duplicates, and unsorted inputs. Generated `.txt`
-files contain no timestamp, index URL, or environment-specific secret. Workflows
-ignore host pip configuration and explicitly use only `https://pypi.org/simple`,
-so an inherited mirror or extra index cannot silently supply a different file.
+versions. `scripts/generate_python_locks.py` drives `uv pip compile` with
+`--generate-hashes` plus the per-group options recorded in its `COMPILE_ARGS`
+table (`--python-version` for every group, and `--no-emit-package` for the
+PlatformIO exclusions). It rejects ranges, direct URLs, alternate indexes,
+trusted hosts, credentials, duplicates, and unsorted inputs before compiling.
+Generated `.txt` files contain no timestamp, index URL, or environment-specific
+secret, and each header records the exact `uv pip compile` command that produced
+it. Workflows ignore host pip configuration and explicitly use only
+`https://pypi.org/simple`, so an inherited mirror or extra index cannot silently
+supply a different file.
 
 Check public PyPI for newer versions, then regenerate only after reviewing the
-intended update:
+intended update (`uv` must be on `PATH` for regeneration):
 
 ```bash
 python scripts/generate_python_locks.py --check-latest
 # Edit the exact versions in the relevant requirements/python/*.in files.
 python scripts/generate_python_locks.py
 python scripts/generate_python_locks.py --verify
+python scripts/generate_python_locks.py --verify-hashes
 python -m unittest scripts.tests.test_python_locks -v
 ```
 
 `--check-latest` is read-only and reports every group/current/latest tuple. It does
-not choose compatibility policy or rewrite files. Review both sides of the final
+not choose compatibility policy or rewrite files. `--verify` runs offline: it
+requires every `.in`/`.txt` pair to list the same packages at the same versions,
+re-parses the SHA-256 set, and requires the recorded header command to match the
+configured compile command, so a stale header that Renovate could not re-run fails
+the check. `--verify-hashes` re-reads every locked hash set from the public PyPI
+release files and fails on a changed, added, or removed hash, so a hand-edited
+digest cannot survive CI even though pip accepts a hash set as soon as one listed
+digest matches the downloaded file. Review both sides of the final
 change: `.in` files prove which package versions are intended, while `.txt` files
 show the authenticated PyPI artifact set. Unexpected new packages, removed hashes,
 yanked-only releases, source-only substitutions, or large platform expansion
 require investigation before merge.
 
-Renovate scans normal Python package metadata but intentionally ignores
-`/requirements/python`. Those reviewed `.in` manifests and generated `.txt` files
-may change only through the repository generator because generic bot edits can
-remove required build backends or leave the pair inconsistent. Custom lock updates
-therefore use the documented report/edit/regenerate workflow and must pass the
-offline verifier, dependency review, and full CI.
+Every workflow that installs a lock also runs `python -m pip check` afterwards, so
+a set of individually pinned versions that no longer fits together fails CI even
+when each hash is valid. The CI consistency job additionally runs
+`scripts/generate_python_locks.py --verify-hashes`, which re-reads every locked
+hash set from the public PyPI release files. The PlatformIO environment tolerates
+only its three deliberately absent web/server packages and fails on any other
+inconsistency.
+
+Renovate updates these locks through its `pip-compile` manager, which matches only
+`requirements/python/*.txt`. During an update Renovate re-runs the `uv pip
+compile` command recorded in the lock header, so the reviewed `.in` pin and the
+hashed `.txt` output change together in one pull request instead of drifting
+apart. Generic bot edits still cannot remove required build backends: the header
+command and the offline verifier both pin the compile options, and every
+Renovate lock PR must pass the offline verifier, dependency review, `pip check`,
+and full CI.
 
 Workflow installs use `--only-binary=:all:` where every package has a compatible
 wheel. The SPI adapter is the narrow source-build exception because `spidev` is

@@ -36,11 +36,11 @@ class SupplyChainTests(unittest.TestCase):
         config = cast(dict[str, Any], __import__("json").loads(RENOVATE.read_text()))
         self.assertEqual(
             set(config["enabledManagers"]),
-            {"github-actions", "pep621", "cargo", "npm", "gomod"},
+            {"github-actions", "pep621", "cargo", "npm", "gomod", "pip-compile"},
         )
         self.assertEqual(config["timezone"], "Europe/Istanbul")
         self.assertEqual(config["minimumReleaseAge"], "7 days")
-        self.assertIn("requirements/python/**", config["ignorePaths"])
+        self.assertNotIn("requirements/python/**", config["ignorePaths"])
         self.assertFalse((REPO_ROOT / ".github/dependabot.yml").exists())
 
     def test_python_build_backend_uses_patched_setuptools_floor(self) -> None:
@@ -56,6 +56,9 @@ class SupplyChainTests(unittest.TestCase):
             "requirements/python/",
             "pip --require-hashes",
             "scripts/generate_python_locks.py --verify",
+            "scripts/generate_python_locks.py --verify-hashes",
+            "uv pip compile",
+            "pip check",
             "--no-build-isolation --no-deps",
             "No private index or registry credential",
         ):
