@@ -10,7 +10,6 @@ import yaml  # type: ignore[import-untyped]
 from scripts.generate_python_locks import LOCK_ROOT, parse_lock
 from scripts.tests import ci_policy
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 CPP_HEADER = REPO_ROOT / "cpp" / "include" / "adxl355" / "adxl355.hpp"
@@ -19,6 +18,7 @@ ARDUINO_ADAPTER = (
 )
 PLATFORMIO_INI = REPO_ROOT / "embedded" / "platformio" / "uno" / "platformio.ini"
 LIBRARY_JSON = REPO_ROOT / "library.json"
+RETRY_PREFIX = 'scripts/retry.sh --attempts 4 --pauses "5 15 30" --'
 
 
 class CppEmbeddedTests(unittest.TestCase):
@@ -119,6 +119,82 @@ class CppEmbeddedTests(unittest.TestCase):
         self.assertIn("Verify command-scoped PlatformIO dependency boundary", rendered)
         self.assertIn("u.find_spec(p) is None", commands)
         self.assertIn("pio --version", commands)
+
+    def test_embedded_pack_and_install_retry_but_compile_runs_once(self) -> None:
+        # A short network failure in the two steps that download must be
+        # retried through the shared helper; the compile and the archive
+        # content checks must run exactly once, unweakened.
+        embedded = self.load_jobs()["embedded"]
+        steps = {
+            str(step.get("name", "")): step
+            for step in embedded["steps"]
+            if isinstance(step, dict)
+        }
+        names = [
+            str(step.get("name", ""))
+            for step in embedded["steps"]
+            if isinstance(step, dict)
+        ]
+        self.assertIn("Test the retry helper", names)
+        self.assertLess(
+            names.index("Test the retry helper"),
+            names.index("Verify Arduino library package contents"),
+        )
+        self.assertEqual(
+            str(steps["Test the retry helper"]["run"]).strip(),
+            "bash scripts/tests/test_retry.sh",
+        )
+
+        pack = str(steps["Verify Arduino library package contents"]["run"])
+        install = str(steps["Install PlatformIO packages for Uno fixture"]["run"])
+        compile_once = str(steps["Compile exception-free Arduino Uno fixture"]["run"])
+
+        self.assertEqual(pack.count("scripts/retry.sh"), 1)
+        self.assertIn(
+            f"{RETRY_PREFIX} pio pkg pack . "
+            "--output artifacts/platformio/adxl355-arduino.tar.gz",
+            pack,
+        )
+        self.assertEqual(
+            install.strip(),
+            f"{RETRY_PREFIX} pio pkg install -d embedded/platformio/uno",
+        )
+        self.assertNotIn("scripts/retry.sh", compile_once)
+        self.assertEqual(compile_once.strip(), "pio run -d embedded/platformio/uno")
+
+        # The archive checks stay exactly as they were and run once, on
+        # the single archive the retried pack produced.
+        self.assertEqual(pack.count("tar -tzf"), 1)
+        self.assertIn(
+            "tar -tzf artifacts/platformio/adxl355-arduino.tar.gz "
+            "> artifacts/platformio/contents.txt",
+            pack,
+        )
+        for entry in (
+            "c/src/adxl355.c",
+            "cpp/include/adxl355/adxl355.hpp",
+            "embedded/arduino/include/adxl355/arduino_spi.hpp",
+        ):
+            self.assertEqual(pack.count(f"grep -Fx '{entry}'"), 1, entry)
+        self.assertIn(
+            "if grep -E '(^|/)(node_modules|target|build|dist|artifacts)/' "
+            "artifacts/platformio/contents.txt; then",
+            pack,
+        )
+
+        for name in (
+            "Verify Arduino library package contents",
+            "Install PlatformIO packages for Uno fixture",
+            "Compile exception-free Arduino Uno fixture",
+        ):
+            self.assertEqual(
+                steps[name].get("env"),
+                {"PLATFORMIO_CORE_DIR": "${{ runner.temp }}/platformio"},
+                name,
+            )
+        for step in embedded["steps"]:
+            self.assertNotIn("continue-on-error", step)
+
 
 
 if __name__ == "__main__":
