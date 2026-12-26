@@ -242,7 +242,8 @@ Core from `requirements/python/platformio.txt` with SHA-256 enforcement, packs t
 root Arduino library, checks that only reviewed source/package files are exported,
 and compiles `embedded/platformio/uno` with exceptions disabled.
 
-The fixture pins `atmelavr@5.3.0`, Arduino Uno, and the Arduino framework. It proves
+The fixture pins the AVR platform version in `embedded/platformio/uno/platformio.ini`,
+Arduino Uno, and the Arduino framework. It proves
 package layout, the thin Mode 0 SPI adapter, AVR C++11 compatibility, and reuse of
 the authoritative C core. Its reviewed PlatformIO environment deliberately
 omits the web/server dependency stack and supports only version, pack,

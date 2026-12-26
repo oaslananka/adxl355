@@ -27,7 +27,15 @@ class DependencyAutomationTests(unittest.TestCase):
         config = renovate_config()
         self.assertEqual(
             set(config["enabledManagers"]),
-            {"github-actions", "pep621", "cargo", "npm", "gomod", "pip-compile"},
+            {
+                "github-actions",
+                "pep621",
+                "cargo",
+                "npm",
+                "gomod",
+                "pip-compile",
+                "custom.regex",
+            },
         )
         self.assertEqual(config["timezone"], "Europe/Istanbul")
         self.assertEqual(config["minimumReleaseAge"], "7 days")

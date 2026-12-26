@@ -11,7 +11,20 @@
     "cargo",
     "npm",
     "gomod",
-    "pip-compile"
+    "pip-compile",
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^embedded/platformio/uno/platformio\\.ini$/"],
+      "matchStrings": [
+        "platform\\s*=\\s*atmelavr@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "platformio/platform-atmelavr",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    }
   ],
   "ignorePaths": [
     "**/node_modules/**",

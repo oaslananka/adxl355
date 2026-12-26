@@ -161,10 +161,11 @@ layer adds only a Mode 0 `SPIClass` bus adapter and forwarding headers; its brid
 compiles the authoritative `c/src/adxl355.c` once.
 
 The representative embedded build is Arduino Uno with the PlatformIO Core
-version pinned in `requirements/python/platformio.in` and `atmelavr@5.3.0`.
-It is a required GitHub-hosted compile/package fixture, not a physical
-hardware test. Boards, frameworks, interrupt behavior, and electrical
-fixtures not built or measured here remain unsupported claims.
+version pinned in `requirements/python/platformio.in` and the AVR platform
+pinned in `embedded/platformio/uno/platformio.ini`. It is a required
+GitHub-hosted compile/package fixture, not a physical hardware test. Boards,
+frameworks, interrupt behavior, and electrical fixtures not built or measured
+here remain unsupported claims.
 
 ## Exact Transport Contract
 
