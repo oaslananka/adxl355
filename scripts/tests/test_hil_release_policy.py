@@ -24,6 +24,11 @@ class HILReleasePolicyTests(unittest.TestCase):
         ]
         self.assertFalse(policy.assess("a" * 40, "b" * 40, paths)["requires_fresh_hil"])
 
+    def test_removed_repo_files_are_not_treated_as_safe(self) -> None:
+        # .mergify.yml was removed and must not be allowlisted again; an unknown
+        # repo-root path fails closed and requires fresh HIL evidence.
+        self.assertTrue(policy.requires_hil(".mergify.yml"))
+
     def test_sensor_code_release_and_hil_validation_changes_require_new_evidence(
         self,
     ) -> None:
