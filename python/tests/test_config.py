@@ -3,6 +3,7 @@
 import pytest
 
 from adxl355 import ADXL355, ODR
+from adxl355.errors import InvalidConfigurationError
 from adxl355.registers import Register
 from adxl355.testing import MockTransport
 
@@ -15,8 +16,8 @@ class TestODR:
         dev.probe()
 
         dev.set_odr(ODR.HZ_125)
-        # Should not raise
-        assert True
+        (reg,) = transport.read_register(Register.FILTER, 1)
+        assert reg == int(ODR.HZ_125), f"Expected FILTER ODR bits 0x05, got 0x{reg:02X}"
 
     def test_set_invalid_odr(self) -> None:
         transport = MockTransport()
@@ -24,7 +25,7 @@ class TestODR:
         dev = ADXL355(transport)
         dev.probe()
 
-        with pytest.raises(Exception):
+        with pytest.raises(InvalidConfigurationError, match="Invalid ODR"):
             dev.set_odr(99)  # type: ignore[arg-type]
 
     def test_set_odr_writes_correct_filter_byte(self) -> None:

@@ -3,6 +3,7 @@
 import pytest
 
 from adxl355 import ADXL355, PowerMode, Range
+from adxl355.constants import RESET_CODE
 from adxl355.errors import (
     BusError,
     DataNotReadyError,
@@ -115,9 +116,11 @@ class TestRange:
 
 class TestPowerMode:
     def test_set_power_mode(self, mock_device: ADXL355) -> None:
-        # Should not raise
+        transport = mock_device._transport
         mock_device.set_power_mode(PowerMode.MEASUREMENT)
+        assert transport.register(Register.POWER_CTL) == PowerMode.MEASUREMENT
         mock_device.set_power_mode(PowerMode.STANDBY)
+        assert transport.register(Register.POWER_CTL) == PowerMode.STANDBY
 
 
 class TestReadRaw:
@@ -316,11 +319,15 @@ class TestBusError:
     def test_clear_error_restores_operation(self, mock_device: ADXL355) -> None:
         from adxl355.errors import BusError
         transport = mock_device._transport
+        transport.set_xyz_raw(x=100, y=-200, z=300)
         transport.inject_error(BusError("mock bus error"))
+        with pytest.raises(BusError):
+            mock_device.read_raw()
         transport.clear_error()
-        # Should not raise after clear
         raw = mock_device.read_raw()
-        assert raw is not None
+        assert raw.x == 100
+        assert raw.y == -200
+        assert raw.z == 300
 
 
 class TestResetVerification:
@@ -332,6 +339,9 @@ class TestResetVerification:
 
     def test_reset_code(self, mock_device: ADXL355) -> None:
         mock_device.reset()
+        transport = mock_device._transport
+        writes = [c for c in transport.calls if c["is_write"] and c["reg"] == Register.RESET]
+        assert [c["data"] for c in writes] == [RESET_CODE]
 
     def test_reset_clears_call_log(self, mock_device: ADXL355) -> None:
         transport = mock_device._transport
