@@ -18,7 +18,7 @@ concurrency:
 jobs:
   python-audit:
     name: Python dependency audit (${{ matrix.lock }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     strategy:
@@ -50,7 +50,7 @@ jobs:
 
   go-reachability:
     name: Go reachability audit
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     defaults:
@@ -102,7 +102,7 @@ jobs:
       - python-audit
       - go-reachability
       - osv-scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Enforce all dependency audit results
         env:

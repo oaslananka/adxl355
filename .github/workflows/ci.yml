@@ -111,7 +111,7 @@ jobs:
   # ── Native platform coverage ───────────────────────────────────────────
   native-clang:
     name: Native (Clang/Linux)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -230,7 +230,7 @@ jobs:
 
   native-arm:
     name: Native (Linux/arm64)
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     steps:
@@ -430,7 +430,7 @@ jobs:
   # ── Embedded C++ compile fixture ─────────────────────────────────────
   embedded:
     name: Embedded (Arduino Uno)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 12
@@ -473,7 +473,7 @@ jobs:
   # ── Bounded fuzz smoke ────────────────────────────────────────────────
   fuzz:
     name: Fuzz smoke
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 10
@@ -600,7 +600,7 @@ jobs:
       - embedded
       - fuzz
       - consistency
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions: {}
     steps:
       - name: Enforce every CI result
