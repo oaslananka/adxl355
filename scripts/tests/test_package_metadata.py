@@ -63,12 +63,13 @@ class PackageMetadataTests(unittest.TestCase):
         self.assertEqual(lock["name"], "@oaslananka/adxl355")
         self.assertEqual(lock["packages"][""]["name"], "@oaslananka/adxl355")
         self.assertEqual(package["version"], "0.1.0")
-        # Keep exact dependency pins and lock agreement while allowing
-        # reviewed patch/minor updates without stale test version literals.
+        # Keep exact X.Y.Z dependency pins and lock agreement while
+        # allowing a reviewed update of any line: the Node.js jobs run
+        # the real test suite, so a new vitest major needs no edit here.
         vitest_version = package["devDependencies"]["vitest"]
-        self.assertRegex(vitest_version, r"^5\.\d+\.\d+$")
-        self.assertGreaterEqual(
-            tuple(int(part) for part in vitest_version.split(".")), (5, 0, 5)
+        self.assertRegex(vitest_version, r"^\d+\.\d+\.\d+$")
+        ci_policy.assert_version_at_least(
+            self, vitest_version, (5, 0, 5), location="node/package.json vitest"
         )
         self.assertEqual(
             lock["packages"][""]["devDependencies"]["vitest"], vitest_version

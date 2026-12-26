@@ -52,6 +52,12 @@ _RUNNER_LABELS = {
     "windows": re.compile(r"windows-(?P<version>\d+)"),
 }
 
+# Architectures a reviewed runner declaration may name. ``macos-NN``
+# and ``windows-NNNN`` image labels do not carry an architecture
+# suffix, so their declared architecture is accepted from this set
+# instead of being derived from the label.
+RUNNER_ARCHITECTURES = ("x64", "arm64")
+
 
 def _message(location: str, detail: str) -> str:
     return f"{location}: {detail}" if location else detail
@@ -221,7 +227,10 @@ def assert_hosted_runner(
     ``macos-NN``, or ``windows-NNNN`` - so a ``-latest`` alias, a
     ``${{ ... }}`` expression, or a self-hosted label list is rejected.
     ``minimum`` is the reviewed image version that an update must not
-    drop below.
+    drop below. Ubuntu labels carry the architecture as the ``-arm``
+    suffix and it must match ``arch``; ``macos-NN`` and ``windows-NNNN``
+    labels carry no architecture, so ``arch`` is accepted from
+    ``RUNNER_ARCHITECTURES`` without a suffix check.
     """
     if system not in _RUNNER_LABELS:
         raise ValueError(f"unsupported runner system: {system}")
@@ -257,6 +266,15 @@ def assert_hosted_runner(
                 _message(location, f"{label!r} must be an x64 Ubuntu image without the -arm suffix")
             )
             return
+    elif arch not in RUNNER_ARCHITECTURES:
+        test.fail(
+            _message(
+                location,
+                f"{label!r} carries no architecture suffix; {arch!r} is not a "
+                f"reviewed architecture ({', '.join(RUNNER_ARCHITECTURES)})",
+            )
+        )
+        return
     assert_version_at_least(test, match.group("version"), minimum, location=location)
 
 
@@ -283,20 +301,24 @@ def _workflow_go_versions() -> dict[str, list[str]]:
 
 
 def go_mod_directives() -> list[tuple[str, tuple[int, ...]]]:
-    """Return the ``go`` directive of every module in the repository."""
+    """Return the ``go`` directive of every module in the repository.
+
+    Generated trees are excluded by their path relative to the
+    repository root, so a checkout that itself sits below a directory
+    named ``build``, ``dist`` or ``target`` is still scanned.
+    """
     directives: list[tuple[str, tuple[int, ...]]] = []
     for path in sorted(REPO_ROOT.rglob("go.mod")):
-        if GENERATED_PARTS & set(path.parts):
+        relative = path.relative_to(REPO_ROOT)
+        if GENERATED_PARTS & set(relative.parts):
             continue
         match = re.search(
             r"(?m)^go (\d+(?:\.\d+)*)[ \t]*$",
             path.read_text(encoding="utf-8"),
         )
         if match is None:
-            raise ValueError(f"{path.relative_to(REPO_ROOT)}: no go directive")
-        directives.append(
-            (str(path.relative_to(REPO_ROOT)), version_tuple(match.group(1)))
-        )
+            raise ValueError(f"{relative}: no go directive")
+        directives.append((str(relative), version_tuple(match.group(1))))
     return directives
 
 
@@ -305,7 +327,8 @@ def assert_uniform_go_version(test: unittest.TestCase) -> str:
 
     Every ``go-version`` value across all workflows must be identical,
     and it must not be older than the ``go`` directive of any ``go.mod``
-    in the repository. Returns the shared version.
+    in the repository. A repository without any scannable ``go.mod`` is
+    a failure, not a vacuous pass. Returns the shared version.
     """
     found = _workflow_go_versions()
     test.assertTrue(found, "no workflow pins a go-version")
@@ -317,8 +340,13 @@ def assert_uniform_go_version(test: unittest.TestCase) -> str:
         test.fail(f"workflows must pin one shared go-version; found {detail}")
         return ""
     version = distinct[0]
+    directives = go_mod_directives()
+    test.assertTrue(
+        directives,
+        "no go.mod with a go directive was found in the repository",
+    )
     actual = version_tuple(version)
-    for name, directive in go_mod_directives():
+    for name, directive in directives:
         if not _at_least(actual, directive):
             test.fail(
                 f"go-version {version} pinned by the workflows is older than "
@@ -359,9 +387,9 @@ def assert_action_pin_floor(
 
     Every reference must be ``action@<40-hex commit> # vX.Y.Z`` (a
     ``release/vN`` annotation counts as ``vN.0.0``), all references must
-    share one commit and version, and that version must not be below
-    ``minimum``. Reviewed action updates therefore keep the pinning
-    contract without editing the test for every release.
+    share one non-zero commit and version, and that version must not be
+    below ``minimum``. Reviewed action updates therefore keep the
+    pinning contract without editing the test for every release.
     """
     pattern = re.compile(
         rf"^\s*(?:-\s*)?uses:\s*{re.escape(action)}@(?P<sha>[0-9a-f]{{40}})"
@@ -384,6 +412,14 @@ def assert_action_pin_floor(
                         location,
                         f"{action} must be pinned to a full commit with a "
                         f"reviewed '# vX.Y.Z' annotation, got {line.strip()!r}",
+                    )
+                )
+                continue
+            if match.group("sha") == "0" * 40:
+                test.fail(
+                    _message(
+                        location,
+                        f"{action} must not be pinned to the all-zero commit",
                     )
                 )
                 continue

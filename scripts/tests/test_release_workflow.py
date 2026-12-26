@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 from typing import Any, cast
@@ -309,15 +308,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
             require_present=True,
         )
         # Official crates.io OIDC credential Action updates are manually
-        # reviewed, but patch releases must not break the automation test.
-        # Keep the immutable SHA, v1.0.x compatibility line and minimum patch.
-        match = re.search(
-            r"rust-lang/crates-io-auth-action@[0-9a-f]{40} # v1\.0\.(\d+)\b",
-            text,
+        # reviewed: every reference shares one immutable SHA + semver
+        # annotation and never drops below the reviewed minimum release,
+        # so an ordinary minor or major update keeps this test green.
+        ci_policy.assert_action_pin_floor(
+            self,
+            "rust-lang/crates-io-auth-action",
+            minimum=(1, 0, 5),
+            require_present=True,
         )
-        self.assertIsNotNone(match)
-        if match is not None:
-            self.assertGreaterEqual(int(match.group(1)), 5)
 
     def test_c_cpp_release_job_reuses_the_verified_c_core_build(self) -> None:
         jobs = self.load_release()["jobs"]

@@ -182,7 +182,7 @@ class CiQualityGateTests(unittest.TestCase):
         jobs = self.load_jobs()
         expected = {
             "native-clang": ("Native (Clang/Linux)", "ubuntu", "x64"),
-            "native-macos": ("Native (macOS/arm64)", "macos", "x64"),
+            "native-macos": ("Native (macOS/arm64)", "macos", "arm64"),
             "native-windows": ("Native (Windows/MSVC)", "windows", "x64"),
             "native-arm": ("Native (Linux/arm64)", "ubuntu", "arm64"),
         }
