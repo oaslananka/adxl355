@@ -62,7 +62,6 @@
 - [x] Bounded I2C example with real hardware on Raspberry Pi 5 (`0x1D`)
 - [ ] Bounded SPI example with real hardware on Raspberry Pi 5
 - [x] npm package.json publish configuration
-- [x] Reassess the documented `@emnapi/runtime@1.11.1` dev-only risk after adding optional Linux adapters; keep the 2026-10-23 expiry
 - [x] Core device API with transport-contract tests
 
 ### Go
