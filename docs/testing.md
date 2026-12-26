@@ -260,9 +260,9 @@ export PIP_INDEX_URL=https://pypi.org/simple
 export PIP_EXTRA_INDEX_URL=
 python -m pip install --require-hashes --no-deps --only-binary=:all: \
   -r requirements/python/platformio.txt
-PLATFORMIO_CORE_DIR="$PWD/.platformio" pio pkg pack . \
+PLATFORMIO_CORE_DIR="${TMPDIR:-/tmp}/adxl355-platformio" pio pkg pack . \
   --output /tmp/adxl355-arduino.tar.gz
-PLATFORMIO_CORE_DIR="$PWD/.platformio" pio run -d embedded/platformio/uno
+PLATFORMIO_CORE_DIR="${TMPDIR:-/tmp}/adxl355-platformio" pio run -d embedded/platformio/uno
 ```
 
 ## Required CI Quality Gates
