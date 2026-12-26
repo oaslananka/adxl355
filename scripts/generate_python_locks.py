@@ -160,6 +160,21 @@ def retry_pause(attempt: int, error: urllib.error.HTTPError | None) -> float:
     return PYPI_BACKOFF_SECONDS[min(attempt, len(PYPI_BACKOFF_SECONDS) - 1)]
 
 
+def _pypi_metadata_error(context: str, error: Exception) -> LockError:
+    return LockError(f"cannot read PyPI metadata for {context}: {error}")
+
+
+def _fetch_pypi_payload(
+    request: urllib.request.Request, context: str
+) -> dict[str, object]:
+    """Fetch and parse one PyPI JSON response."""
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        payload = json.load(response)
+    if not isinstance(payload, dict):
+        raise LockError(f"PyPI metadata for {context} is not a JSON object")
+    return payload
+
+
 def pypi_json(url: str, context: str) -> dict[str, object]:
     """Fetch one PyPI JSON document, retrying transient network failures.
 
@@ -173,36 +188,25 @@ def pypi_json(url: str, context: str) -> dict[str, object]:
     request = urllib.request.Request(
         url, headers={"User-Agent": "adxl355-lock-generator/1"}
     )
-    last_error: BaseException | None = None
+    last_error: Exception | None = None
     delay = 0.0
     for attempt in range(PYPI_ATTEMPTS):
         if attempt:
             time.sleep(delay)
         http_error: urllib.error.HTTPError | None = None
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-                payload = json.load(response)
+            return _fetch_pypi_payload(request, context)
         except urllib.error.HTTPError as error:
             if not retryable_status(error.code):
-                raise LockError(
-                    f"cannot read PyPI metadata for {context}: {error}"
-                ) from error
+                raise _pypi_metadata_error(context, error) from error
             http_error = error
             last_error = error
         except (OSError, http.client.HTTPException) as error:
             last_error = error
         except json.JSONDecodeError as error:
-            raise LockError(
-                f"cannot read PyPI metadata for {context}: {error}"
-            ) from error
-        else:
-            if not isinstance(payload, dict):
-                raise LockError(f"PyPI metadata for {context} is not a JSON object")
-            return payload
+            raise _pypi_metadata_error(context, error) from error
         delay = retry_pause(attempt, http_error)
-    raise LockError(
-        f"cannot read PyPI metadata for {context}: {last_error}"
-    ) from last_error
+    raise _pypi_metadata_error(context, last_error) from last_error
 
 
 def release_hashes(requirement: Requirement) -> list[str]:
