@@ -535,9 +535,10 @@ jobs:
       - name: Verify Arduino library package contents
         env:
           PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p artifacts/platformio
-          scripts/retry.sh --attempts 4 --pauses "5 15 30" -- pio pkg pack . --output artifacts/platformio/adxl355-arduino.tar.gz
+          scripts/retry.sh --attempts 4 --pauses "5 15 30" -- python scripts/pio_with_spdx_api.py pkg pack . --output artifacts/platformio/adxl355-arduino.tar.gz
           tar -tzf artifacts/platformio/adxl355-arduino.tar.gz > artifacts/platformio/contents.txt
           grep -Fx 'c/src/adxl355.c' artifacts/platformio/contents.txt
           grep -Fx 'cpp/include/adxl355/adxl355.hpp' artifacts/platformio/contents.txt
