@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
 from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -119,6 +120,14 @@ class CiQualityGateTests(unittest.TestCase):
             (1, 20, 2),
             location="requirements/python/ci-quality.txt",
         )
+        quality_inputs = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(PYTHON_LOCK_ROOT / "ci-quality.in")
+        }
+        locked = parse_lock(PYTHON_LOCK_ROOT / "ci-quality.txt")
+        for tool in ("setuptools", "ruff", "mypy"):
+            self.assertIn(tool, quality_inputs)
+            self.assertEqual(locked[tool][0], quality_inputs[tool])
         self.assertIn("ruff check", commands)
         self.assertIn("mypy src examples", commands)
         self.assertIn("python -m build --no-isolation", commands)

@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import yaml
 
+from scripts.generate_python_locks import parse_input, parse_lock
 from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -105,6 +106,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
             (1, 5, 0),
             location="requirements/python/release.txt",
         )
+        release_inputs = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(RELEASE_LOCK.with_suffix(".in"))
+        }
+        self.assertIn("build", release_inputs)
+        self.assertEqual(parse_lock(RELEASE_LOCK)["build"][0], release_inputs["build"])
         self.assertIn("npm ci --ignore-scripts", text)
         preflight_commands = "\n".join(
             str(step.get("run", ""))

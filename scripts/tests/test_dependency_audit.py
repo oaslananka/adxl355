@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
 from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -45,6 +46,13 @@ class DependencyAuditTests(unittest.TestCase):
             (9, 1, 1),
             location="requirements/python/ci-test.txt",
         )
+        inputs = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(CI_TEST_INPUT)
+        }
+        locked = parse_lock(CI_TEST_LOCK)
+        self.assertIn("pytest", inputs)
+        self.assertEqual(locked["pytest"][0], inputs["pytest"])
         self.assertNotIn("pytest==8.4.2", CI_TEST_INPUT.read_text(encoding="utf-8"))
 
     def test_dependency_review_blocks_moderate_runtime_and_development_risk(

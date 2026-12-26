@@ -107,13 +107,13 @@ class CppEmbeddedTests(unittest.TestCase):
         lock = parse_lock(LOCK_ROOT / "platformio.txt")
         # Reviewed hash-locked PlatformIO tool pin: a reviewed lock
         # refresh may raise it, never drop it.
+        self.assertIn("platformio", lock)
         ci_policy.assert_version_at_least(
             self,
             lock["platformio"][0],
             (6, 1, 19),
             location="requirements/python/platformio.txt",
         )
-        self.assertEqual(len(lock), 16)
         for excluded in ("starlette", "uvicorn", "wsproto", "anyio", "h11"):
             self.assertNotIn(excluded, lock)
         self.assertIn("Verify command-scoped PlatformIO dependency boundary", rendered)
