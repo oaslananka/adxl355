@@ -5,6 +5,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -80,13 +81,9 @@ class PackageMetadataTests(unittest.TestCase):
             )
         self.assertEqual(package["publishConfig"], {"access": "public"})
         self.assertEqual(set(package["exports"]), {".", "./linux/spi", "./linux/i2c"})
-        self.assertEqual(
-            package["optionalDependencies"], {"i2c-bus": "5.2.3", "spi-device": "3.1.2"}
-        )
-        self.assertEqual(
-            lock["packages"][""]["optionalDependencies"],
-            package["optionalDependencies"],
-        )
+        # Exact optional transport pins with reviewed minimums: a
+        # reviewed transport update passes without a test edit.
+        ci_policy.assert_optional_transport_pins(self, package, lock)
         self.assertEqual(package["files"], ["dist", "README.md", "LICENSE", "COPYRIGHT"])
 
     def test_registry_package_readmes_link_policy_and_history(self) -> None:

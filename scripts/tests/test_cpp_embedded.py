@@ -8,6 +8,7 @@ from typing import Any, cast
 import yaml  # type: ignore[import-untyped]
 
 from scripts.generate_python_locks import LOCK_ROOT, parse_lock
+from scripts.tests import ci_policy
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -85,7 +86,14 @@ class CppEmbeddedTests(unittest.TestCase):
         jobs = self.load_jobs()
         embedded = jobs["embedded"]
         self.assertEqual(embedded["name"], "Embedded (Arduino Uno)")
-        self.assertEqual(embedded["runs-on"], "ubuntu-24.04")
+        ci_policy.assert_hosted_runner(
+            self,
+            embedded["runs-on"],
+            system="ubuntu",
+            arch="x64",
+            minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+            location="ci.yml embedded",
+        )
         self.assertEqual(embedded["timeout-minutes"], 12)
         rendered = str(embedded)
         self.assertNotIn("self-hosted", rendered)
@@ -97,7 +105,14 @@ class CppEmbeddedTests(unittest.TestCase):
         self.assertIn("pio run -d embedded/platformio/uno", commands)
         self.assertIn("embedded", jobs["consistency"]["needs"])
         lock = parse_lock(LOCK_ROOT / "platformio.txt")
-        self.assertEqual(lock["platformio"][0], "6.1.19")
+        # Reviewed hash-locked PlatformIO tool pin: a reviewed lock
+        # refresh may raise it, never drop it.
+        ci_policy.assert_version_at_least(
+            self,
+            lock["platformio"][0],
+            (6, 1, 19),
+            location="requirements/python/platformio.txt",
+        )
         self.assertEqual(len(lock), 16)
         for excluded in ("starlette", "uvicorn", "wsproto", "anyio", "h11"):
             self.assertNotIn(excluded, lock)

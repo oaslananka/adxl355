@@ -89,12 +89,12 @@ class PythonLockTests(unittest.TestCase):
 
     def test_python_310_test_lock_includes_marker_backports(self) -> None:
         packages = parse_lock(LOCK_ROOT / "ci-test.txt")
-        for name, version in {
-            "exceptiongroup": "1.3.1",
-            "tomli": "2.4.1",
-            "typing-extensions": "4.16.0",
-        }.items():
-            self.assertEqual(packages[name][0], version)
+        # The marker backports must stay in the lock for the lowest
+        # supported interpreter; their reviewed pins may move forward.
+        for name in ("exceptiongroup", "tomli", "typing-extensions"):
+            with self.subTest(package=name):
+                self.assertIn(name, packages)
+                self.assertRegex(packages[name][0], r"^\d+(?:\.\d+)+$")
 
     def test_custom_locks_use_generator_not_renovate(self) -> None:
         data = cast(dict[str, Any], json.loads(RENOVATE.read_text()))

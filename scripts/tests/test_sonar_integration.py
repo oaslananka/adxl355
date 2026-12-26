@@ -15,6 +15,8 @@ from unittest import mock
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.tests import ci_policy
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github/workflows/sonar.yml"
 PROPERTIES = REPO_ROOT / "sonar-project.properties"
@@ -65,7 +67,14 @@ class SonarIntegrationTests(unittest.TestCase):
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         job = workflow["jobs"]["analysis"]
         self.assertEqual(job["permissions"], {"contents": "read"})
-        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        ci_policy.assert_hosted_runner(
+            self,
+            job["runs-on"],
+            system="ubuntu",
+            arch="x64",
+            minimum=ci_policy.UBUNTU_IMAGE_MINIMUM,
+            location="sonar.yml analysis",
+        )
         checkout = next(
             step
             for step in job["steps"]

@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github/workflows/hil.yml"
@@ -47,11 +48,21 @@ class HilWorkflowTests(unittest.TestCase):
         self.assertIn("--spi-speed-hz", text)
         self.assertIn("requirements/python/hil-spi.txt", text)
         self.assertIn("requirements/python/hil-i2c.txt", text)
-        self.assertIn(
-            "spidev==3.8", (REPO_ROOT / "requirements/python/hil-spi.txt").read_text()
+        # Hash-locked HIL transport libraries with reviewed minimums: a
+        # reviewed lock refresh may raise them, never drop them.
+        ci_policy.assert_python_pin_at_least(
+            self,
+            (REPO_ROOT / "requirements/python/hil-spi.txt").read_text(),
+            "spidev",
+            (3, 8),
+            location="requirements/python/hil-spi.txt",
         )
-        self.assertIn(
-            "smbus2==0.6.1", (REPO_ROOT / "requirements/python/hil-i2c.txt").read_text()
+        ci_policy.assert_python_pin_at_least(
+            self,
+            (REPO_ROOT / "requirements/python/hil-i2c.txt").read_text(),
+            "smbus2",
+            (0, 6, 1),
+            location="requirements/python/hil-i2c.txt",
         )
 
     def test_hil_uses_supported_runner_python_in_an_isolated_environment(self) -> None:
