@@ -81,7 +81,7 @@ EXPECTED_GROUPS = {
     "manual release": f"ci-release-{RELEASE_SHA}",
 }
 
-_TOKEN = re.compile(r"\s*(\|\||&&|!|\(|\)|'[^']*'|[A-Za-z_][A-Za-z0-9_.\-]*)")
+_SYMBOL = re.compile(r"\s*(\|\||&&|!|\(|\)|'[^']*'|[A-Za-z_][A-Za-z0-9_.\-]*)")
 _PROPERTY = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]*")
 _INTERPOLATION = re.compile(r"\$\{\{(.*?)\}\}")
 
@@ -101,52 +101,52 @@ def _lookup(context: dict[str, Any], path: str) -> Any:
 
 
 def _evaluate(inner: str, context: dict[str, Any]) -> Any:
-    tokens: list[str] = []
+    symbols: list[str] = []
     position = 0
     while position < len(inner):
-        match = _TOKEN.match(inner, position)
+        match = _SYMBOL.match(inner, position)
         if match is None:
             if inner[position:].strip() == "":
                 break
             raise AssertionError(f"unsupported expression: {inner!r}")
-        tokens.append(match.group(1))
+        symbols.append(match.group(1))
         position = match.end()
 
     def parse_or(index: int) -> tuple[Any, int]:
         value, index = parse_and(index)
-        while index < len(tokens) and tokens[index] == "||":
+        while index < len(symbols) and symbols[index] == "||":
             right, index = parse_and(index + 1)
             value = value if _truthy(value) else right
         return value, index
 
     def parse_and(index: int) -> tuple[Any, int]:
         value, index = parse_not(index)
-        while index < len(tokens) and tokens[index] == "&&":
+        while index < len(symbols) and symbols[index] == "&&":
             right, index = parse_not(index + 1)
             value = value if not _truthy(value) else right
         return value, index
 
     def parse_not(index: int) -> tuple[Any, int]:
-        if index < len(tokens) and tokens[index] == "!":
+        if index < len(symbols) and symbols[index] == "!":
             value, index = parse_not(index + 1)
             return not _truthy(value), index
         return parse_primary(index)
 
     def parse_primary(index: int) -> tuple[Any, int]:
-        if index >= len(tokens):
+        if index >= len(symbols):
             raise AssertionError(f"unexpected end of expression: {inner!r}")
-        token = tokens[index]
-        if token == "(":
+        symbol = symbols[index]
+        if symbol == "(":
             value, index = parse_or(index + 1)
-            if index >= len(tokens) or tokens[index] != ")":
+            if index >= len(symbols) or symbols[index] != ")":
                 raise AssertionError(f"unbalanced parentheses: {inner!r}")
             return value, index + 1
-        if token.startswith("'"):
-            return token[1:-1], index + 1
-        return _lookup(context, token), index + 1
+        if symbol.startswith("'"):
+            return symbol[1:-1], index + 1
+        return _lookup(context, symbol), index + 1
 
     value, index = parse_or(0)
-    if index != len(tokens):
+    if index != len(symbols):
         raise AssertionError(f"unparsed expression tail: {inner!r}")
     return value
 
@@ -193,9 +193,9 @@ def expression_roots(value: Any) -> set[str]:
         return set()
     roots: set[str] = set()
     for match in _INTERPOLATION.finditer(value):
-        for token in _TOKEN.findall(match.group(1)):
-            if _PROPERTY.fullmatch(token):
-                roots.add(token.split(".", 1)[0])
+        for symbol in _SYMBOL.findall(match.group(1)):
+            if _PROPERTY.fullmatch(symbol):
+                roots.add(symbol.split(".", 1)[0])
     return roots
 
 
