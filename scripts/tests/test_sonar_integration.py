@@ -159,34 +159,11 @@ class SonarIntegrationTests(unittest.TestCase):
             "python-version"
         ]
         sonar_python_versions = properties["sonar.python.version"].split(",")
-        # SonarQube Cloud Python analyzer fully supports versions 3.0-3.14;
-        # 3.15 is not listed as supported yet.
-        # https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/languages/python
-        unsupported_by_sonar = {
-            "3.15": (
-                "SonarQube Cloud Python analyzer fully supports 3.0-3.14; "
-                "3.15 is not listed as supported yet "
-                "(https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/languages/python)"
-            ),
-        }
-        for version in python_matrix:
-            if version in unsupported_by_sonar:
-                self.assertNotIn(
-                    version,
-                    sonar_python_versions,
-                    f"{version} is listed in sonar.python.version but is still marked "
-                    f"unsupported by Sonar; remove the exclusion: {unsupported_by_sonar[version]}",
-                )
-            else:
-                self.assertIn(
-                    version,
-                    sonar_python_versions,
-                    f"CI tests Python {version} but sonar.python.version omits it; "
-                    "add it if Sonar accepts the version, or record why it is left out",
-                )
         self.assertEqual(
             sonar_python_versions,
-            [version for version in python_matrix if version not in unsupported_by_sonar],
+            python_matrix,
+            "sonar.python.version must list exactly the Python versions in the CI "
+            "matrix, in the same order",
         )
         self.assertEqual(
             properties["sonar.rust.cargo.manifestPaths"], "rust/Cargo.toml"
