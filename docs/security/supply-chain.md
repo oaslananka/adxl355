@@ -317,7 +317,9 @@ workflow `release.yml`, and environment `release`:
 `scripts/registry_release.py` verifies public registry digests against the exact
 artifacts produced earlier in the same workflow. An exact existing version is an
 idempotent success; an absent version may be published; a partial or changed
-version is a hard failure. Release concurrency never cancels an in-progress run.
+version is a hard failure. Release concurrency never cancels an in-progress run,
+and release-called CI runs in its own concurrency group, so a later direct CI
+run cannot cancel required release CI.
 A workflow filename, environment, tag policy, or publisher-binding change is a
 security-sensitive change and requires maintainer review.
 

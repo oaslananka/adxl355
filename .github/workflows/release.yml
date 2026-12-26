@@ -26,9 +26,12 @@ env:
 jobs:
   ci:
     name: Required CI
+    needs: [preflight]
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+    with:
+      ref: ${{ needs.preflight.outputs.release_sha }}
 
   preflight:
     name: Tag, commit, and version preflight
@@ -104,7 +107,8 @@ jobs:
           python -m pip check
           # Normalize sdist metadata before checksums and attestation; the
           # immutable source commit supplies the reproducible timestamp.
-          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          export SOURCE_DATE_EPOCH
           python -m build --no-isolation python --outdir "$OUT"
           python scripts/normalize_sdist.py "$OUT"/*.tar.gz --epoch "$SOURCE_DATE_EPOCH"
           (
