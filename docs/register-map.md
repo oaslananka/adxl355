@@ -46,12 +46,11 @@
 ## SPI Protocol
 
 The ADXL355 uses **SPI Mode 0** (`CPOL=0`, `CPHA=0`). The first byte of every
-transaction contains the multi-byte flag in bit 7, the register address shifted
-left in bits 6:1, and the read/write flag in bit 0:
+transaction contains the seven-bit register address in bits 7:1 and the
+read/write flag in bit 0:
 
 - Read command: `(register << 1) | 0x01`
 - Write command: `register << 1`
-- Multi-byte bit (`MB`): bit 7, `0` for single-byte transfers
 
 Command and payload bytes must be sent as one transaction with chip select
 asserted for the complete transfer. For example, reading `XDATA3` (`0x08`)
