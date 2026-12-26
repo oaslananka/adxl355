@@ -26,6 +26,12 @@ cross-language behavior details.
 
 ```python
 from adxl355 import ADXL355, DataReadyConfig, InterruptPolarity
+from adxl355.testing import MockTransport
+
+transport = MockTransport()
+transport.set_identity_ok()
+device = ADXL355(transport)
+device.probe()
 
 # Dedicated DRDY is a separate always-active-high output. INT polarity applies
 # only when DATA_RDY is routed through INT1 or INT2.
@@ -52,9 +58,9 @@ The repository's Linux reference uses the official libgpiod v2 Python binding an
 blocking rising-edge waits rather than GPIO polling:
 
 ```bash
-python -m pip install -e 'python[i2c,gpio]'
+python3 -m pip install -e 'python[i2c,gpio]'
 cd python
-PYTHONPATH=src python -m examples.linux_drdy \
+PYTHONPATH=src python3 -m examples.linux_drdy \
   --transport i2c --bus 1 --address 0x1D \
   --gpio-chip /dev/gpiochip0 --gpio-line 17 \
   --samples 32 --timeout-s 5 --max-missed-events 0
@@ -76,6 +82,12 @@ interrupt validation.
 
 ```python
 from adxl355 import ADXL355, Axis, calculate_offset
+from adxl355.testing import MockTransport
+
+transport = MockTransport()
+transport.set_identity_ok()
+device = ADXL355(transport)
+device.probe()
 
 current = device.read_offset(Axis.X)
 offset = calculate_offset(measured_raw=1200, expected_raw=0, current_offset=current)
@@ -91,7 +103,19 @@ and accuracy limitations.
 ## Electrostatic self-test response
 
 ```python
-from adxl355 import ADXL355, SelfTestConfig
+from adxl355 import ADXL355, RawXYZ, SelfTestConfig
+from adxl355.testing import MockTransport
+
+transport = MockTransport()
+transport.set_identity_ok()
+# Mock stimulus: ST1-only baseline and ST1+ST2 response with DATA_RDY asserted
+# so the bounded self-test polling sees data-ready without a timeout.
+transport.set_self_test_xyz(
+    baseline=RawXYZ(0, 0, 0),
+    stimulated=RawXYZ(256, -256, 512),
+)
+device = ADXL355(transport)
+device.probe()
 
 result = device.run_self_test(SelfTestConfig(sample_count=64, settle_samples=8))
 print(result.abs_delta_g)
@@ -108,7 +132,13 @@ own and document that policy.
 ## Bounded FIFO sample reads
 
 ```python
-from adxl355 import FifoReadError
+from adxl355 import ADXL355, FifoReadError
+from adxl355.testing import MockTransport
+
+transport = MockTransport()
+transport.set_identity_ok()
+device = ADXL355(transport)
+device.probe()
 
 try:
     result = device.read_fifo_samples(max_samples=8)
