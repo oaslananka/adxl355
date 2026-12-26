@@ -1,3 +1,6 @@
 self-hosted-runner:
   labels:
     - adxl355-hil
+    # GitHub-hosted image labels newer than actionlint's built-in list.
+    - ubuntu-26.04
+    - ubuntu-26.04-arm
