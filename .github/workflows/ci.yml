@@ -272,7 +272,7 @@ jobs:
         working-directory: python
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python ${{ matrix.python-version }}
@@ -432,6 +432,38 @@ jobs:
           go test -covermode=atomic -coverprofile=coverage.out ./...
           go tool cover -func=coverage.out
 
+  # ── Go, oldest supported toolchain ────────────────────────────────────
+  go-oldest:
+    name: Go (oldest supported)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go from the go directive
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - name: Check the toolchain matches the go directive
+        run: |
+          expected="go$(sed -n 's/^go //p' go.mod)"
+          actual="$(go env GOVERSION)"
+          echo "go directive expects $expected; toolchain is $actual"
+          test "$actual" = "$expected"
+      - name: Verify module
+        run: go mod verify
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...
+
   # ── Embedded C++ compile fixture ─────────────────────────────────────
   embedded:
     name: Embedded (Arduino Uno)
@@ -559,7 +591,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    needs: [c, cpp, native-clang, native-macos, native-windows, native-arm, python, rust, node, go, embedded, fuzz]
+    needs: [c, cpp, native-clang, native-macos, native-windows, native-arm, python, rust, node, go, go-oldest, embedded, fuzz]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -627,6 +659,7 @@ jobs:
       - rust
       - node
       - go
+      - go-oldest
       - embedded
       - fuzz
       - consistency
@@ -645,6 +678,7 @@ jobs:
           RUST: ${{ needs.rust.result }}
           NODE: ${{ needs.node.result }}
           GO: ${{ needs.go.result }}
+          GO_OLDEST: ${{ needs.go-oldest.result }}
           EMBEDDED: ${{ needs.embedded.result }}
           FUZZ: ${{ needs.fuzz.result }}
           CONSISTENCY: ${{ needs.consistency.result }}
@@ -652,7 +686,7 @@ jobs:
           for result in \
             "$C" "$CPP" \
             "$NATIVE_CLANG" "$NATIVE_MACOS" "$NATIVE_WINDOWS" "$NATIVE_ARM" \
-            "$PYTHON" "$RUST" "$NODE" "$GO" \
+            "$PYTHON" "$RUST" "$NODE" "$GO" "$GO_OLDEST" \
             "$EMBEDDED" "$FUZZ" "$CONSISTENCY"; do
             test "$result" = success
           done

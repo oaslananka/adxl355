@@ -23,7 +23,7 @@ This project follows a [Code of Conduct](CODE_OF_CONDUCT.md). Please be respectf
 - Python >= 3.11 (Python package)
 - Rust toolchain (Rust crate)
 - Node.js 22 or >= 24 (npm package; CI covers 22, 24, and 26)
-- Go (minimum version in `go/go.mod`; CI uses a currently supported toolchain)
+- Go >= 1.26 (Go module; CI tests the oldest supported version and the current one)
 
 ### Testing
 

@@ -196,19 +196,19 @@ installs the hash-verified adapter with `--no-build-isolation --no-deps`.
 
 The PlatformIO lock is a second, command-scoped exception to a full upstream
 runtime closure. The PlatformIO Core version pinned in
-`requirements/python/platformio.in` declares web/server dependencies that the
-tested commands never use, so the lock deliberately omits starlette, uvicorn,
-wsproto, anyio, h11, and typing-extensions (the `platformio` entry of the
-`COMPILE_ARGS` table in `scripts/generate_python_locks.py`). The required CI
-job therefore installs a reviewed command-scoped closure and tests only
-`pio --version`, `pio pkg pack`, and `pio run`. It verifies through the
-`PLATFORMIO_ABSENT_PACKAGES` list in `.github/workflows/ci.yml` that the
-declared-but-omitted starlette, uvicorn, and wsproto stay absent, and the
-embedded lock test requires starlette, uvicorn, wsproto, anyio, and h11 to
-stay out of the lock. PlatformIO Home, web/server, remote-agent, and other
-commands outside that tested surface are not supported by this environment.
-A future PlatformIO release may restore a full dependency closure only after
-the same package/build tests pass.
+`requirements/python/platformio.in` declares web/server dependencies that
+the tested commands never use, so the lock deliberately omits starlette,
+uvicorn, wsproto, anyio, h11, and typing-extensions (the `platformio` entry
+of the `COMPILE_ARGS` table in `scripts/generate_python_locks.py`). The
+required CI job therefore installs a reviewed command-scoped closure and
+tests only `pio --version`, `pio pkg pack`, and `pio run`. It verifies
+through the `PLATFORMIO_ABSENT_PACKAGES` list in `.github/workflows/ci.yml`
+that the declared-but-omitted starlette, uvicorn, and wsproto stay absent,
+and the embedded lock test requires starlette, uvicorn, wsproto, anyio, and
+h11 to stay out of the lock. PlatformIO Home, web/server, remote-agent, and
+other commands outside that tested surface are not supported by this
+environment. A future PlatformIO release may restore a full dependency
+closure only after the same package/build tests pass.
 
 Repository-local editable installs and locally built wheel smoke tests are not
 external downloads; they remain separate, dependency-free, and use
@@ -352,8 +352,9 @@ The Go module floor and the `golang.org/x/sys` minimum are declared in
 `go/go.mod`. They are kept at versions that address known reachable dependency
 and standard-library advisories, including the Windows-only `golang.org/x/sys`
 advisory `GO-2026-5024` and the Windows-specific standard-library advisory
-`GO-2025-3750` that were previously tracked here. Go CI and release checks use
-a currently supported Go toolchain configured in the workflows. The previous
-Go 1.21 minimum and expired OSV exceptions were removed rather than suppressing
-a known dependency advisory. `govulncheck` remains the authoritative Go
-call-reachability check.
+`GO-2025-3750` that were previously tracked here. Go CI and release checks
+use the current toolchain configured in the workflows, and the `go-oldest`
+job (`Go (oldest supported)`) tests the version of the `go` directive
+declared in `go/go.mod`. The previous unconditional Go floor and expired OSV
+exceptions were removed rather than suppressing a known dependency advisory.
+`govulncheck` remains the authoritative Go call-reachability check.

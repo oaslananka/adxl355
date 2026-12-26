@@ -128,7 +128,7 @@ npm test
 ### Prerequisites
 
 ```bash
-# Go (minimum version in go/go.mod; CI uses a currently supported toolchain)
+# Go >= 1.26 (CI tests the oldest supported version and the current one)
 ```
 
 ### Running
@@ -273,7 +273,7 @@ unit-test success:
 - **C/C++:** warnings as errors, AddressSanitizer, UndefinedBehaviorSanitizer,
   and independent installed-package consumer builds through
   `scripts/smoke_cmake_packages.sh`.
-- **Python:** 3.11/3.12/3.13/3.14 tests, Ruff, strict mypy for the package and public
+- **Python:** 3.11/3.12/3.13/3.14/3.15 tests, Ruff, strict mypy for the package and public
   examples, sdist/wheel construction, isolated wheel installation, and example
   smoke execution.
 - **Rust:** rustfmt, all-feature and optional-HAL clippy, all-feature and
@@ -390,11 +390,11 @@ runner labels configured in `.github/workflows/ci.yml`):
 
 | Environment | Compiler / architecture | Verification |
 |---|---|---|
-| Linux x64 (`ubuntu-latest`) | GCC | warnings, ASan/UBSan, unit tests, install/export |
-| Linux x64 (`ubuntu-26.04`) | Clang | warnings, ASan/UBSan, unit tests, install/export |
-| Linux ARM64 (`ubuntu-26.04-arm`) | GCC / AArch64 | native unit tests and install/export |
-| macOS ARM64 (`macos-26`) | AppleClang | native unit tests and install/export |
-| Windows x64 (`windows-2025`) | MSVC | native unit tests and install/export |
+| Linux x64 | GCC | warnings, ASan/UBSan, unit tests, install/export |
+| Linux x64 | Clang | warnings, ASan/UBSan, unit tests, install/export |
+| Linux ARM64 | GCC / AArch64 | native unit tests and install/export |
+| macOS ARM64 | AppleClang | native unit tests and install/export |
+| Windows x64 | MSVC | native unit tests and install/export |
 
 The Linux `spidev` example is built only when `CMAKE_SYSTEM_NAME` is `Linux`.
 Platform jobs validate portable library behavior; they are not physical sensor

@@ -3,7 +3,7 @@ name: Auto assign incoming issues and PRs
 on:
   issues:
     types: [opened]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review]
 
 permissions:
@@ -13,6 +13,12 @@ permissions:
 jobs:
   assign:
     runs-on: ubuntu-26.04
+    # Run only for repository issues and same-repository pull requests;
+    # fork pull requests are skipped instead of receiving a
+    # write-permission token.
+    if: >-
+      github.event_name == 'issues' ||
+      github.event.pull_request.head.repo.full_name == github.repository
 
     steps:
       - name: Assign to oaslananka

@@ -17,9 +17,10 @@ CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 class GoLinuxTransportTests(unittest.TestCase):
     def test_module_uses_patched_x_sys_and_supported_go_floor(self) -> None:
         go_mod = (GO_ROOT / "go.mod").read_text()
-        # Lowest supported Go release of the driver module: a project
-        # decision, so it stays an exact assertion.
-        self.assertRegex(go_mod, r"(?m)^go 1\.26\.0$")
+        # Lowest supported Go release of the driver module: a reviewed
+        # floor, so a dependency-bot-raised directive passes without a
+        # test edit while an older one still fails.
+        ci_policy.assert_go_directive_at_least(self, "go/go.mod", (1, 26, 0))
         # x/sys floor from the GO-2026-5024 fix (CHANGELOG): reviewed
         # updates may raise the pin, never drop it.
         ci_policy.assert_go_module_pin_at_least(

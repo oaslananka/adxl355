@@ -11,6 +11,7 @@ from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github/workflows/ci.yml"
+PYTHON_PYPROJECT = REPO_ROOT / "python/pyproject.toml"
 PYTHON_LOCK_ROOT = REPO_ROOT / "requirements/python"
 NODE_RISK_ACCEPTANCE = REPO_ROOT / "docs/security/node-dev-dependency-risk.md"
 
@@ -91,7 +92,7 @@ class CiQualityGateTests(unittest.TestCase):
         commands = self.commands(python_job)
         self.assertEqual(
             python_job["strategy"]["matrix"]["python-version"],
-            ["3.11", "3.12", "3.13", "3.14"],
+            ["3.11", "3.12", "3.13", "3.14", "3.15"],
         )
         self.assertIn("requirements/python/ci-test.txt", commands)
         self.assertIn("requirements/python/ci-quality.txt", commands)
@@ -137,6 +138,21 @@ class CiQualityGateTests(unittest.TestCase):
         self.assertNotIn("__version__ == '0.1.0'", commands)
         self.assertIn("examples/basic_read.py", commands)
         self.assertIn("examples/calibrate.py", commands)
+
+    def test_python_matrix_versions_all_carry_package_classifiers(self) -> None:
+        # Every version the CI matrix tests must be advertised by the
+        # published package metadata, and no classifier may promise an
+        # interpreter the matrix never runs.
+        matrix = self.load_jobs()["python"]["strategy"]["matrix"]["python-version"]
+        classifiers = {
+            line.strip().rstrip(",").strip('"')
+            for line in PYTHON_PYPROJECT.read_text(encoding="utf-8").splitlines()
+            if line.strip().startswith('"Programming Language :: Python :: 3.')
+        }
+        self.assertEqual(
+            {f"Programming Language :: Python :: {version}" for version in matrix},
+            classifiers,
+        )
 
     def test_rust_runs_format_hal_lint_docs_and_package_verification(self) -> None:
         commands = self.commands(self.load_jobs()["rust"])
@@ -186,6 +202,52 @@ class CiQualityGateTests(unittest.TestCase):
         self.assertIn("-coverprofile=coverage.out", commands)
         self.assertIn("go tool cover -func=coverage.out", commands)
         self.assertNotIn("cover-threshold", commands)
+
+    def test_go_job_pins_one_renovate_managed_version(self) -> None:
+        # The Go job keeps a single literal go-version that Renovate
+        # raises together with every other workflow; it carries no
+        # strategy matrix, because a matrix entry Renovate cannot raise
+        # would have to be edited by hand on the next Go release. The
+        # oldest supported toolchain is tested by go-oldest instead.
+        go_job = self.load_jobs()["go"]
+        self.assertNotIn("strategy", go_job)
+        setup_go = next(
+            step
+            for step in go_job["steps"]
+            if "actions/setup-go@" in str(step.get("uses", ""))
+        )
+        version = str(setup_go["with"]["go-version"])
+        self.assertNotIn("${{", version)
+
+    def test_go_oldest_job_tests_the_go_directive(self) -> None:
+        jobs = self.load_jobs()
+        job = jobs["go-oldest"]
+        self.assertEqual(job["name"], "Go (oldest supported)")
+        self.assertEqual(job["permissions"], {"contents": "read"})
+        self.assertIn("timeout-minutes", job)
+        setup_go = next(
+            step
+            for step in job["steps"]
+            if "actions/setup-go@" in str(step.get("uses", ""))
+        )
+        self.assertNotIn("go-version", setup_go["with"])
+        self.assertEqual(setup_go["with"]["go-version-file"], "go/go.mod")
+        commands = self.commands(job)
+        for command in (
+            "go env GOVERSION",
+            "go mod verify",
+            "go build ./...",
+            "go vet ./...",
+            "go test ./...",
+        ):
+            self.assertIn(command, commands)
+        # Formatting, cross-compiling, the race detector and coverage
+        # stay in the Go job; go-oldest only proves the floor builds.
+        for exclusive in ("gofmt", "GOOS=", "-race", "coverprofile"):
+            self.assertNotIn(exclusive, commands)
+        self.assertIn("go-oldest", jobs["consistency"]["needs"])
+        self.assertIn("go-oldest", jobs["tests"]["needs"])
+        ci_policy.assert_oldest_go_job(self)
 
     def test_native_platform_matrix_is_required_by_consistency(self) -> None:
         jobs = self.load_jobs()
@@ -247,6 +309,7 @@ class CiQualityGateTests(unittest.TestCase):
             "rust",
             "node",
             "go",
+            "go-oldest",
             "embedded",
             "fuzz",
             "consistency",
