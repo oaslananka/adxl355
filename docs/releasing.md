@@ -63,7 +63,9 @@ present that state as a completed physical validation.
 
 ## Enforced gates
 
-The workflow calls the repository CI workflow on the release commit. Package
+The workflow resolves the release tag in preflight, then calls the repository
+CI workflow with that exact SHA, so required CI builds the release commit even
+when the trigger event points elsewhere. Package
 jobs require both CI and the preflight job, so a failed test or version mismatch
 prevents artifact generation.
 
