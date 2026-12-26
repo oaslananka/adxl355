@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   assign:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Run only for repository issues and same-repository pull requests;
     # fork pull requests are skipped instead of receiving a
     # write-permission token.

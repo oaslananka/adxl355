@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
 from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -120,6 +121,14 @@ class CiQualityGateTests(unittest.TestCase):
             (1, 20, 2),
             location="requirements/python/ci-quality.txt",
         )
+        quality_inputs = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(PYTHON_LOCK_ROOT / "ci-quality.in")
+        }
+        locked = parse_lock(PYTHON_LOCK_ROOT / "ci-quality.txt")
+        for tool in ("setuptools", "ruff", "mypy"):
+            self.assertIn(tool, quality_inputs)
+            self.assertEqual(locked[tool][0], quality_inputs[tool])
         self.assertIn("ruff check", commands)
         self.assertIn("mypy src examples", commands)
         self.assertIn("python -m build --no-isolation", commands)
@@ -194,18 +203,51 @@ class CiQualityGateTests(unittest.TestCase):
         self.assertIn("go tool cover -func=coverage.out", commands)
         self.assertNotIn("cover-threshold", commands)
 
-    def test_go_job_tests_the_shared_go_matrix(self) -> None:
-        # The Go job runs every version of the reviewed toolchain matrix
-        # through ${{ matrix.go }}; the other workflows keep the one
-        # shared literal pin checked by ci_policy.assert_uniform_go_version.
+    def test_go_job_pins_one_renovate_managed_version(self) -> None:
+        # The Go job keeps a single literal go-version that Renovate
+        # raises together with every other workflow; it carries no
+        # strategy matrix, because a matrix entry Renovate cannot raise
+        # would have to be edited by hand on the next Go release. The
+        # oldest supported toolchain is tested by go-oldest instead.
         go_job = self.load_jobs()["go"]
-        self.assertEqual(go_job["strategy"]["matrix"]["go"], ["1.26", "1.27"])
+        self.assertNotIn("strategy", go_job)
         setup_go = next(
             step
             for step in go_job["steps"]
             if "actions/setup-go@" in str(step.get("uses", ""))
         )
-        self.assertEqual(setup_go["with"]["go-version"], "${{ matrix.go }}")
+        version = str(setup_go["with"]["go-version"])
+        self.assertNotIn("${{", version)
+
+    def test_go_oldest_job_tests_the_go_directive(self) -> None:
+        jobs = self.load_jobs()
+        job = jobs["go-oldest"]
+        self.assertEqual(job["name"], "Go (oldest supported)")
+        self.assertEqual(job["permissions"], {"contents": "read"})
+        self.assertIn("timeout-minutes", job)
+        setup_go = next(
+            step
+            for step in job["steps"]
+            if "actions/setup-go@" in str(step.get("uses", ""))
+        )
+        self.assertNotIn("go-version", setup_go["with"])
+        self.assertEqual(setup_go["with"]["go-version-file"], "go/go.mod")
+        commands = self.commands(job)
+        for command in (
+            "go env GOVERSION",
+            "go mod verify",
+            "go build ./...",
+            "go vet ./...",
+            "go test ./...",
+        ):
+            self.assertIn(command, commands)
+        # Formatting, cross-compiling, the race detector and coverage
+        # stay in the Go job; go-oldest only proves the floor builds.
+        for exclusive in ("gofmt", "GOOS=", "-race", "coverprofile"):
+            self.assertNotIn(exclusive, commands)
+        self.assertIn("go-oldest", jobs["consistency"]["needs"])
+        self.assertIn("go-oldest", jobs["tests"]["needs"])
+        ci_policy.assert_oldest_go_job(self)
 
     def test_native_platform_matrix_is_required_by_consistency(self) -> None:
         jobs = self.load_jobs()
@@ -267,6 +309,7 @@ class CiQualityGateTests(unittest.TestCase):
             "rust",
             "node",
             "go",
+            "go-oldest",
             "embedded",
             "fuzz",
             "consistency",

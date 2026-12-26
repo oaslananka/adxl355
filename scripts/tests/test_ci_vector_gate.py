@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import yaml  # type: ignore[import-untyped]
 
+from scripts.generate_python_locks import parse_input, parse_lock
 from scripts.tests import ci_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +34,7 @@ class VectorGateWorkflowTests(unittest.TestCase):
                 "rust",
                 "node",
                 "go",
+                "go-oldest",
                 "embedded",
                 "fuzz",
             },
@@ -78,15 +80,23 @@ class VectorGateWorkflowTests(unittest.TestCase):
         self.assertIn("--no-build-isolation --no-deps -e ./python", commands)
         self.assertIn("requirements/python/consistency.txt", commands)
         self.assertIn("--require-hashes", commands)
-        lock = CONSISTENCY_LOCK.read_text().lower()
+        lock_text = CONSISTENCY_LOCK.read_text().lower()
         # Hash-locked CI tooling with reviewed minimums: a reviewed lock
         # refresh may raise the pins, never drop them.
         ci_policy.assert_python_pin_at_least(
-            self, lock, "pytest", (9, 1, 1), location="consistency.txt"
+            self, lock_text, "pytest", (9, 1, 1), location="consistency.txt"
         )
         ci_policy.assert_python_pin_at_least(
-            self, lock, "pyyaml", (6, 0, 3), location="consistency.txt"
+            self, lock_text, "pyyaml", (6, 0, 3), location="consistency.txt"
         )
+        sources = {
+            requirement.normalized_name: requirement.version
+            for requirement in parse_input(CONSISTENCY_LOCK.with_suffix(".in"))
+        }
+        lock = parse_lock(CONSISTENCY_LOCK)
+        for dependency in ("pytest", "pyyaml"):
+            self.assertIn(dependency, sources)
+            self.assertEqual(lock[dependency][0], sources[dependency])
         self.assertNotIn("./python[dev]", commands)
 
 

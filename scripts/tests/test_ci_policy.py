@@ -66,20 +66,8 @@ class GoModuleScanTests(unittest.TestCase):
             (workflows / "ci.yml").write_text(
                 "jobs:\n"
                 "  go:\n"
-                "    strategy:\n"
-                "      matrix:\n"
-                '        go: ["1.27.0"]\n'
                 "    steps:\n"
                 f"      - uses: actions/setup-go@{'a' * 40}\n"
-                "        with:\n"
-                "          go-version: ${{ matrix.go }}\n",
-                encoding="utf-8",
-            )
-            (workflows / "release.yml").write_text(
-                "jobs:\n"
-                "  release:\n"
-                "    steps:\n"
-                f"      - uses: actions/setup-go@{'b' * 40}\n"
                 "        with:\n"
                 '          go-version: "1.27.0"\n',
                 encoding="utf-8",
@@ -96,9 +84,8 @@ class GoModuleScanTests(unittest.TestCase):
 
 
 class GoVersionPolicyTests(unittest.TestCase):
-    """One shared literal pin plus the Go job's ``matrix.go`` values are
-    the only Go versions any workflow may use; the oldest matrix value
-    must equal the ``go`` directive of ``go/go.mod``."""
+    """One shared literal ``go-version`` pin across every workflow, and
+    that pin is never older than the ``go`` directive of any module."""
 
     SETUP_GO = f"      - uses: actions/setup-go@{'a' * 40}\n"
 
@@ -126,21 +113,6 @@ class GoVersionPolicyTests(unittest.TestCase):
             f'          go-version: "{version}"\n'
         )
 
-    @staticmethod
-    def matrixed(versions: list[str]) -> str:
-        listed = ", ".join(f'"{version}"' for version in versions)
-        return (
-            "jobs:\n"
-            "  go:\n"
-            "    strategy:\n"
-            "      matrix:\n"
-            f"        go: [{listed}]\n"
-            "    steps:\n"
-            f"{GoVersionPolicyTests.SETUP_GO}"
-            "        with:\n"
-            "          go-version: ${{ matrix.go }}\n"
-        )
-
     def run_rule(self, workflows: dict[str, str]) -> str:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "checkout"
@@ -164,76 +136,154 @@ class GoVersionPolicyTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, message):
                     ci_policy.assert_uniform_go_version(probe)
 
-    def test_shared_pin_and_go_matrix_are_accepted(self) -> None:
-        # The current pin ("1.26") is shared by every other workflow and
-        # is itself one of the Go job's matrix values.
+    def test_one_shared_pin_is_accepted(self) -> None:
         self.assertEqual(
             self.run_rule(
                 {
-                    "ci.yml": self.matrixed(["1.26", "1.27"]),
+                    "ci.yml": self.pinned("1.26"),
                     "release.yml": self.pinned("1.26"),
                 }
             ),
             "1.26",
         )
 
-    def test_shared_pin_may_be_the_newest_matrix_value(self) -> None:
-        # After Renovate raises every literal pin to "1.27" the rule must
-        # still pass without any test edit: the pin stays inside the
-        # unchanged matrix and the oldest entry still floors go/go.mod.
-        self.assertEqual(
-            self.run_rule(
-                {
-                    "ci.yml": self.matrixed(["1.26", "1.27"]),
-                    "release.yml": self.pinned("1.27"),
-                }
-            ),
-            "1.27",
-        )
-
-    def test_pin_outside_the_matrix_is_rejected(self) -> None:
+    def test_two_different_pins_are_rejected(self) -> None:
         self.assert_rejected(
             {
-                "ci.yml": self.matrixed(["1.26", "1.27"]),
-                "release.yml": self.pinned("1.28"),
-            },
-            "not one of the Go matrix versions",
-        )
-
-    def test_oldest_matrix_value_must_floor_go_mod_directive(self) -> None:
-        self.assert_rejected(
-            {
-                "ci.yml": self.matrixed(["1.27", "1.28"]),
-                "release.yml": self.pinned("1.27"),
-            },
-            "oldest Go matrix version 1.27 must equal the go 1.26.0 directive",
-        )
-
-    def test_third_version_outside_the_matrix_is_rejected(self) -> None:
-        self.assert_rejected(
-            {
-                "ci.yml": self.matrixed(["1.26", "1.27"]),
-                "release.yml": self.pinned("1.26"),
+                "ci.yml": self.pinned("1.26"),
                 "coverage.yml": self.pinned("1.25"),
             },
             "one shared go-version",
         )
 
-    def test_matrix_expression_without_a_matrix_is_rejected(self) -> None:
+    def test_pin_below_a_go_directive_is_rejected(self) -> None:
         self.assert_rejected(
-            {
-                "ci.yml": (
-                    "jobs:\n"
-                    "  go:\n"
-                    "    steps:\n"
-                    f"{self.SETUP_GO}"
-                    "        with:\n"
-                    "          go-version: ${{ matrix.go }}\n"
-                ),
-                "release.yml": self.pinned("1.26"),
-            },
-            "strategy.matrix",
+            {"ci.yml": self.pinned("1.25")},
+            "older than the go 1.26.0 directive",
         )
+
+    def test_a_renovated_pin_above_the_directive_is_accepted(self) -> None:
+        # Renovate raises every literal go-version together; the shared
+        # pin only has to stay at or above each module's go directive.
+        self.assertEqual(
+            self.run_rule(
+                {
+                    "ci.yml": self.pinned("1.28"),
+                    "release.yml": self.pinned("1.28"),
+                }
+            ),
+            "1.28",
+        )
+
+
+class OldestGoJobTests(unittest.TestCase):
+    """The ``go-oldest`` job of ci.yml must take its toolchain from
+    ``go/go.mod``, pin no version of its own, and be needed by the
+    ``Tests`` gate; ``go/go.mod`` must carry no ``toolchain`` directive
+    that setup-go would prefer to the ``go`` directive."""
+
+    SETUP_GO = f"      - uses: actions/setup-go@{'a' * 40}\n"
+
+    @staticmethod
+    def checkout(root: Path, go_mod: str) -> Path:
+        (root / "go").mkdir(parents=True)
+        (root / "go" / "go.mod").write_text(go_mod, encoding="utf-8")
+        directory = root / ".github" / "workflows"
+        directory.mkdir(parents=True, exist_ok=True)
+        return directory
+
+    @staticmethod
+    def ci_workflow(setup_with: str, gate_needs: str = "[go-oldest]") -> str:
+        return (
+            "jobs:\n"
+            "  go-oldest:\n"
+            "    steps:\n"
+            f"{OldestGoJobTests.SETUP_GO}"
+            "        with:\n"
+            f"{setup_with}"
+            "  tests:\n"
+            f"    needs: {gate_needs}\n"
+        )
+
+    @staticmethod
+    def run_rule(go_mod: str, workflow: str) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "checkout"
+            directory = OldestGoJobTests.checkout(root, go_mod)
+            (directory / "ci.yml").write_text(workflow, encoding="utf-8")
+            probe = unittest.TestCase()
+            with (
+                mock.patch.object(ci_policy, "REPO_ROOT", root),
+                mock.patch.object(ci_policy, "WORKFLOWS", directory),
+            ):
+                ci_policy.assert_oldest_go_job(probe)
+
+    def assert_rejected(self, go_mod: str, workflow: str, message: str) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "checkout"
+            directory = self.checkout(root, go_mod)
+            (directory / "ci.yml").write_text(workflow, encoding="utf-8")
+            probe = unittest.TestCase()
+            with (
+                mock.patch.object(ci_policy, "REPO_ROOT", root),
+                mock.patch.object(ci_policy, "WORKFLOWS", directory),
+            ):
+                with self.assertRaisesRegex(AssertionError, message):
+                    ci_policy.assert_oldest_go_job(probe)
+
+    def test_go_version_file_and_gate_need_are_accepted(self) -> None:
+        self.run_rule(
+            "module github.com/oaslananka/adxl355\n\ngo 1.26.0\n",
+            self.ci_workflow("          go-version-file: go/go.mod\n"),
+        )
+
+    def test_literal_go_version_is_rejected(self) -> None:
+        self.assert_rejected(
+            "module m\n\ngo 1.26.0\n",
+            self.ci_workflow(
+                '          go-version: "1.26"\n'
+                "          go-version-file: go/go.mod\n"
+            ),
+            "must not pin a literal go-version",
+        )
+
+    def test_missing_go_version_file_is_rejected(self) -> None:
+        self.assert_rejected(
+            "module m\n\ngo 1.26.0\n",
+            self.ci_workflow("          cache: false\n"),
+            "must read go-version-file: go/go.mod",
+        )
+
+    def test_job_missing_from_the_gate_is_rejected(self) -> None:
+        self.assert_rejected(
+            "module m\n\ngo 1.26.0\n",
+            self.ci_workflow(
+                "          go-version-file: go/go.mod\n", gate_needs="[go]"
+            ),
+            "Tests gate must need go-oldest",
+        )
+
+    def test_toolchain_directive_is_rejected(self) -> None:
+        self.assert_rejected(
+            "module m\n\ngo 1.26.0\n\ntoolchain go1.27.0\n",
+            self.ci_workflow("          go-version-file: go/go.mod\n"),
+            "toolchain directive",
+        )
+
+    def test_missing_job_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "checkout"
+            directory = self.checkout(root, "module m\n\ngo 1.26.0\n")
+            (directory / "ci.yml").write_text(
+                "jobs:\n  tests:\n    needs: [go]\n", encoding="utf-8"
+            )
+            probe = unittest.TestCase()
+            with (
+                mock.patch.object(ci_policy, "REPO_ROOT", root),
+                mock.patch.object(ci_policy, "WORKFLOWS", directory),
+            ):
+                with self.assertRaisesRegex(AssertionError, "go-oldest job"):
+                    ci_policy.assert_oldest_go_job(probe)
 
 
 class HostedRunnerArchitectureTests(unittest.TestCase):

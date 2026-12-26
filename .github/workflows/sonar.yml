@@ -46,7 +46,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     permissions:
       contents: read
@@ -69,6 +69,7 @@ jobs:
           python -m pip install --disable-pip-version-check \
             --require-hashes --no-deps --only-binary=:all: \
             -r requirements/python/ci-test.txt
+          python -m pip check
 
       - name: Set up Rust with Clippy
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable 2026-07-16
@@ -78,7 +79,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26"
+          go-version: "1.27"
           cache: false
 
       - name: Generate Go coverage
@@ -139,24 +140,25 @@ jobs:
 
       - name: Generate Python coverage
         run: |
-          python -m coverage run --branch \
-            --include='*/scripts/sonar_summary.py,*/spec/generate_c_header.py' \
-            -m unittest \
-              scripts.tests.test_sonar_integration \
-              scripts.tests.test_security_regressions
-          # The sdist normalizer is Python production source in scripts/.
-          # Include its real test coverage instead of incorrectly reporting 0%.
-          python -m coverage run --append --branch \
-            --source=scripts.normalize_sdist,scripts.hil_release_policy \
-            -m unittest \
-              scripts.tests.test_normalize_sdist \
-              scripts.tests.test_hil_release_policy
+          mkdir -p sonar-build
+          # Paths in the one combined report stay relative to the repo root
+          # so Sonar matches both scripts/ and python/src/ files.
+          printf '[run]\nrelative_files = True\n' > sonar-build/coverage.rc
+          COVERAGE_RCFILE=sonar-build/coverage.rc python -m coverage run --branch \
+            --source=scripts --omit='scripts/tests/*' \
+            -m unittest discover -s scripts/tests -p 'test_*.py'
+          COVERAGE_RCFILE=sonar-build/coverage.rc python -m coverage run --append --branch \
+            --include='*/spec/generate_c_header.py' \
+            -m unittest scripts.tests.test_security_regressions
           # The script-only report omits python/src/adxl355 and causes
           # false 0% new-code coverage on Python driver pull requests.
-          PYTHONPATH=python/src python -m coverage run --append --branch \
+          COVERAGE_RCFILE=sonar-build/coverage.rc PYTHONPATH=python/src \
+            python -m coverage run --append --branch \
             --source=python/src/adxl355 -m pytest -q python/tests
-          python -m coverage xml -o sonar-build/python-coverage.xml
-          python -m coverage report --fail-under=80
+          COVERAGE_RCFILE=sonar-build/coverage.rc \
+            python -m coverage xml -o sonar-build/python-coverage.xml
+          COVERAGE_RCFILE=sonar-build/coverage.rc \
+            python -m coverage report --fail-under=80
 
       - name: Read canonical project version
         id: version

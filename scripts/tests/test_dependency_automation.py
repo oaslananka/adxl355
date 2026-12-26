@@ -23,11 +23,11 @@ class DependencyAutomationTests(unittest.TestCase):
         # GitHub auto-merge with required checks replaces the Mergify queue.
         self.assertFalse(MERGIFY.exists())
 
-    def test_renovate_covers_supported_ecosystems_and_preserves_custom_locks(self) -> None:
+    def test_renovate_covers_supported_ecosystems_including_hash_locks(self) -> None:
         config = renovate_config()
         self.assertEqual(
             set(config["enabledManagers"]),
-            {"github-actions", "pep621", "cargo", "npm", "gomod"},
+            {"github-actions", "pep621", "cargo", "npm", "gomod", "pip-compile"},
         )
         self.assertEqual(config["timezone"], "Europe/Istanbul")
         self.assertEqual(config["minimumReleaseAge"], "7 days")
@@ -35,7 +35,10 @@ class DependencyAutomationTests(unittest.TestCase):
         # minimumReleaseAge set, not-pending can hold PRs indefinitely.
         self.assertEqual(config["prCreation"], "immediate")
         self.assertEqual(config["internalChecksFilter"], "strict")
-        self.assertIn("requirements/python/**", config["ignorePaths"])
+        # The pip-compile manager owns requirements/python: it updates the
+        # reviewed .in pins and re-runs the recorded uv command so the hashed
+        # .txt changes in the same pull request.
+        self.assertNotIn("requirements/python/**", config["ignorePaths"])
         self.assertTrue(config["vulnerabilityAlerts"]["enabled"])
         self.assertEqual(config["vulnerabilityAlerts"]["prCreation"], "immediate")
 

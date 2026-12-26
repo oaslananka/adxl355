@@ -18,7 +18,7 @@ concurrency:
 jobs:
   python-audit:
     name: Python dependency audit (${{ matrix.lock }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     strategy:
@@ -50,7 +50,7 @@ jobs:
 
   go-reachability:
     name: Go reachability audit
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     defaults:
@@ -64,7 +64,7 @@ jobs:
       - name: Set up dedicated scanner toolchain
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26"
+          go-version: "1.27"
           cache: false
       - name: Verify pinned govulncheck module
         working-directory: tools/govulncheck
@@ -80,7 +80,7 @@ jobs:
 
   osv-scan:
     name: OSV repository audit
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
     permissions:
       actions: read
       contents: read
@@ -102,7 +102,7 @@ jobs:
       - python-audit
       - go-reachability
       - osv-scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Enforce all dependency audit results
         env:

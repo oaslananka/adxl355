@@ -243,7 +243,9 @@ describe("ADXL355", () => {
     const dev = new ADXL355(transport);
     await dev.probe();
     await dev.setPowerMode(PowerMode.Measurement);
+    expect(transport.register(Reg.POWER_CTL)).toBe(PowerMode.Measurement);
     await dev.setPowerMode(PowerMode.Standby);
+    expect(transport.register(Reg.POWER_CTL)).toBe(PowerMode.Standby);
   });
 
   it("should read acceleration in g", async () => {
