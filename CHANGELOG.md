@@ -23,6 +23,7 @@ on that basis.
 ### Changed
 
 - **Breaking (license):** MIT to GPL-3.0-only.
+- **Breaking (Python metadata):** `adxl355.__version__` is `0.2.1`.
 - **Breaking (Python):** Python 3.11 or later is required. CI tests Python 3.11,
   3.12, 3.13, 3.14 and 3.15.
 - **Breaking (Rust):** `Error` has a new `ResetVerification` variant.
