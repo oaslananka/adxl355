@@ -1,6 +1,6 @@
 [package]
 name = "adxl355-driver"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 description = "ADXL355 accelerometer driver for embedded and desktop Rust"
 license = "GPL-3.0-only"

@@ -6,7 +6,7 @@ The repository root `VERSION` file is the only manually edited version source.
 For the current release candidate it contains:
 
 ```text
-0.2.1
+0.3.0
 ```
 
 Run the synchronizer after changing it:
@@ -23,11 +23,11 @@ declaration differs from `VERSION`.
 
 | Target | Current value | Rule |
 |---|---|---|
-| Root Git tag | `v0.2.1` | `v` + canonical SemVer |
-| Python distribution/runtime | `0.2.1` | PEP 440 mapping of the canonical version |
-| Rust and npm | `0.2.1` | canonical SemVer |
-| C/C++ CMake projects | `0.2.1` | numeric core; prerelease remains in the C version string and artifact metadata |
-| Go submodule tag | `go/v0.2.1` | module-directory prefix + canonical SemVer tag |
+| Root Git tag | `v0.3.0` | `v` + canonical SemVer |
+| Python distribution/runtime | `0.3.0` | PEP 440 mapping of the canonical version |
+| Rust and npm | `0.3.0` | canonical SemVer |
+| C/C++ CMake projects | `0.3.0` | numeric core; prerelease remains in the C version string and artifact metadata |
+| Go submodule tag | `go/v0.3.0` | module-directory prefix + canonical SemVer tag |
 
 The Go module path remains:
 
