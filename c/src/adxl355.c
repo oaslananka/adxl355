@@ -7,6 +7,8 @@
 enum {
     ADXL355_TEMP2_DATA_MASK = 0x0F,
     ADXL355_TEMP_READ_ATTEMPTS = 3,
+    ADXL355_NVM_SHADOW_REG = 0x50,
+    ADXL355_RESET_ATTEMPTS = 5,
 };
 
 static const float ADXL355_TEMP_INTERCEPT_LSB = 1885.0f;
@@ -201,6 +203,15 @@ adxl355_status_t adxl355_probe(adxl355_t *dev)
         return ADXL355_ERR_BAD_DEVICE;
     }
 
+    /* Keep the first capture: it is the reference for every later reset. */
+    if (!dev->nvm_shadow_valid) {
+        if (read_exact(dev, ADXL355_NVM_SHADOW_REG, dev->nvm_shadow,
+                       sizeof(dev->nvm_shadow)) != 0) {
+            return ADXL355_ERR_BUS;
+        }
+        dev->nvm_shadow_valid = true;
+    }
+
     uint8_t range_reg;
     adxl355_range_t detected_range;
     if (read_reg(dev, ADXL355_REG_RANGE, &range_reg) != 0) {
@@ -235,14 +246,23 @@ adxl355_status_t adxl355_reset(adxl355_t *dev)
     if (state != ADXL355_OK) {
         return state;
     }
-    if (write_reg(dev, ADXL355_REG_RESET, ADXL355_RESET_CODE) != 0) {
-        return ADXL355_ERR_BUS;
+    for (int attempt = 0; attempt < ADXL355_RESET_ATTEMPTS; attempt++) {
+        if (write_reg(dev, ADXL355_REG_RESET, ADXL355_RESET_CODE) != 0) {
+            return ADXL355_ERR_BUS;
+        }
+        dev->range = ADXL355_RANGE_2G;
+        if (dev->bus.delay_ms != NULL) {
+            dev->bus.delay_ms(dev->bus.ctx, 10);
+        }
+        uint8_t shadow[sizeof(dev->nvm_shadow)];
+        if (read_exact(dev, ADXL355_NVM_SHADOW_REG, shadow, sizeof(shadow)) != 0) {
+            return ADXL355_ERR_BUS;
+        }
+        if (memcmp(shadow, dev->nvm_shadow, sizeof(shadow)) == 0) {
+            return ADXL355_OK;
+        }
     }
-    if (dev->bus.delay_ms != NULL) {
-        dev->bus.delay_ms(dev->bus.ctx, 10);
-    }
-    dev->range = ADXL355_RANGE_2G;
-    return ADXL355_OK;
+    return ADXL355_ERR_RESTORE;
 }
 
 adxl355_status_t adxl355_set_range(adxl355_t *dev, adxl355_range_t range)

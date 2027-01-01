@@ -31,6 +31,7 @@ from adxl355.errors import (
     FifoOverrunError,
     FifoReadError,
     InvalidConfigurationError,
+    ResetVerificationError,
     RestoreError,
     SelfTestThresholdError,
     UnsupportedConfigurationError,
@@ -69,6 +70,11 @@ from adxl355.types import (
 )
 
 
+_NVM_SHADOW_REG = 0x50
+_NVM_SHADOW_LENGTH = 5
+_RESET_ATTEMPTS = 5
+
+
 class ADXL355:
     """
     ADXL355 accelerometer driver.
@@ -80,6 +86,7 @@ class ADXL355:
         self._transport = transport
         self._range = Range.G2
         self._initialized = False
+        self._nvm_shadow: bytes | None = None
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -159,6 +166,10 @@ class ADXL355:
                 f"DEVID_MST=0x{id_mst:02X}, PARTID=0x{part_id:02X}"
             )
 
+        # Keep the first capture: it is the reference for every later reset.
+        if self._nvm_shadow is None:
+            self._nvm_shadow = bytes(self._read_exact(_NVM_SHADOW_REG, _NVM_SHADOW_LENGTH))
+
         range_bits = self._read_reg(Register.RANGE) & RANGE_SEL_MASK
         try:
             detected_range = Range(range_bits)
@@ -175,11 +186,21 @@ class ADXL355:
         return True
 
     def reset(self) -> None:
-        """Perform a software reset after a successful probe."""
+        """
+        Perform a software reset after a successful probe.
+
+        The NVM shadow registers are compared with the first probe's values and
+        the reset is repeated, at most five times, until they match (Rev.D,
+        REVID 0x01 and earlier). Probe once after power-up, before any reset.
+        """
         self._check_init()
-        self._write_reg(Register.RESET, RESET_CODE)
-        self._delay_ms(10)
-        self._range = Range.G2
+        for _ in range(_RESET_ATTEMPTS):
+            self._write_reg(Register.RESET, RESET_CODE)
+            self._range = Range.G2
+            self._delay_ms(10)
+            if bytes(self._read_exact(_NVM_SHADOW_REG, _NVM_SHADOW_LENGTH)) == self._nvm_shadow:
+                return
+        raise ResetVerificationError("NVM shadow registers differ after reset; power-cycle")
 
     def set_range(self, range_val: Range) -> None:
         """Set range in standby, restoring measurement mode when necessary."""

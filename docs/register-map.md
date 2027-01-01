@@ -42,6 +42,7 @@
 | 0x2D | POWER_CTL | R/W | 0x01 | Power control |
 | 0x2E | SELF_TEST | R/W | 0x00 | Self-test control |
 | 0x2F | RESET | W | — | Software reset (write 0x52) |
+| 0x50–0x54 | Shadow registers | R | — | Factory NVM copy; compared after every software reset |
 
 ## SPI Protocol
 

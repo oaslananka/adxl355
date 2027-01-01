@@ -41,6 +41,7 @@ errors.ts:export class DataNotReadyError extends ADXL355Error
 errors.ts:export class DeviceNotFoundError extends ADXL355Error
 errors.ts:export class DeviceStateError extends ADXL355Error
 errors.ts:export class InvalidConfigurationError extends ADXL355Error
+errors.ts:export class ResetVerificationError extends ADXL355Error
 index.ts:export
 index.ts:export type
 linux/i2c.ts:export class LinuxI2cTransport implements Transport
@@ -113,4 +114,5 @@ LinuxSpiTransport:async delayMs(ms: number): Promise<void>
 LinuxSpiTransport:async readRegister(reg: number, length: number): Promise<Uint8Array>
 LinuxSpiTransport:async writeRegister(reg: number, data: Uint8Array): Promise<void>
 LinuxSpiTransport:static async open( options: LinuxSpiOptions =
+ResetVerificationError:constructor(message = "NVM shadow registers differ after reset;
 ```

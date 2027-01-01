@@ -1,6 +1,9 @@
 # Publishing Guide
 
-> **Current state (2026-08-02):** [`v0.1.0-alpha.3`](https://github.com/oaslananka/adxl355/releases/tag/v0.1.0-alpha.3)
+> **Current state (2027-01-01):** `0.1.0` is public on PyPI, npm, crates.io and
+> as `go/v0.1.0` (published 2026-11-06, without new paired physical HIL).
+>
+> **Earlier prerelease (2026-08-02):** [`v0.1.0-alpha.3`](https://github.com/oaslananka/adxl355/releases/tag/v0.1.0-alpha.3)
 > is published as a GitHub prerelease from exact commit
 > `71de69b8727a9f8eef254de586d9bce7bc8fa8ac`. Matching package versions are
 > public as PyPI `adxl355==0.1.0a3`, npm `@oaslananka/adxl355@0.1.0-alpha.3`,

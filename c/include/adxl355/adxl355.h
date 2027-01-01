@@ -196,6 +196,8 @@ typedef struct {
     adxl355_bus_t   bus;          /**< Bus abstraction (copied) */
     adxl355_range_t range;        /**< Current range setting */
     bool            initialized;  /**< Set after successful init+probe */
+    uint8_t         nvm_shadow[5];     /**< Shadow registers 0x50-0x54 from the first probe. */
+    bool            nvm_shadow_valid;  /**< True once nvm_shadow has been captured. */
 } adxl355_t;
 
 /* ---------------------------------------------------------------------------
@@ -257,9 +259,12 @@ adxl355_status_t adxl355_probe(adxl355_t *dev);
 /**
  * Perform a software reset.
  *
- * After reset the device defaults to standby mode with ±2g range.
- * The caller should wait at least 1 ms after reset before further
- * communication.
+ * After reset the device defaults to standby mode with ±2g range. The driver
+ * waits 10 ms through `delay_ms`, then compares the NVM shadow registers with
+ * the values captured by the first probe and repeats the reset (at most five
+ * times) until they match, as Rev.D requires for REVID 0x01 and earlier. Probe
+ * once after power-up, before any software reset, to capture good values.
+ * ADXL355_ERR_RESTORE means they never matched: power-cycle the sensor.
  *
  * @param dev  Initialised device handle.
  * @return ADXL355_OK, ADXL355_ERR_STATE before a successful probe, or another error code.
@@ -417,7 +422,7 @@ adxl355_status_t adxl355_self_test_config_default(adxl355_self_test_config_t *co
  * violated, the result remains populated and ADXL355_ERR_THRESHOLD is returned.
  *
  * @param dev Initialised and probed device handle.
- * @param config Optional bounded configuration; NULL selects defaults.
+ * @param config Bounded configuration, must not be NULL; see adxl355_self_test_config_default().
  * @param[out] result Measured response and caller-policy result.
  * @return ADXL355_OK, ADXL355_ERR_THRESHOLD, ADXL355_ERR_TIMEOUT,
  *         ADXL355_ERR_RESTORE, or another validated driver error.

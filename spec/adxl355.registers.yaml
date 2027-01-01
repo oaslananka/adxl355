@@ -208,13 +208,13 @@ registers:
     description: Activity detection enable
     datasheet_ref: "Table 35, page 36"
     fields:
-      - bit: 3
+      - bit: 2
         name: ACT_EN_Z
         description: Z-axis activity enable
-      - bit: 2
+      - bit: 1
         name: ACT_EN_Y
         description: Y-axis activity enable
-      - bit: 1
+      - bit: 0
         name: ACT_EN_X
         description: X-axis activity enable
 

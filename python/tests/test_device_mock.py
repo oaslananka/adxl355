@@ -5,6 +5,7 @@ import pytest
 from adxl355 import ADXL355, PowerMode, Range
 from adxl355.constants import RESET_CODE
 from adxl355.errors import (
+    ResetVerificationError,
     BusError,
     DataNotReadyError,
     DeviceNotFoundError,
@@ -348,3 +349,32 @@ class TestResetVerification:
         prev_count = transport.call_count
         mock_device.reset()
         assert transport.call_count > prev_count, "reset should generate bus calls"
+
+
+class _GlitchingTransport(MockTransport):
+    """Corrupt one shadow register after the first `glitches` resets."""
+
+    def __init__(self, glitches: int) -> None:
+        super().__init__()
+        self.glitches = glitches
+        self.resets = 0
+
+    def write_register(self, reg: int, data: bytes) -> None:
+        super().write_register(reg, data)
+        if reg == Register.RESET:
+            self.resets += 1
+            self.set_register(0x50, 0xEE if self.resets <= self.glitches else 0x00)
+
+
+@pytest.mark.parametrize("glitches, resets, fails", [(0, 1, False), (2, 3, False), (9, 5, True)])
+def test_reset_verifies_nvm_shadow(glitches: int, resets: int, fails: bool) -> None:
+    transport = _GlitchingTransport(glitches)
+    transport.set_identity_ok()
+    dev = ADXL355(transport)
+    dev.probe()
+    if fails:
+        with pytest.raises(ResetVerificationError):
+            dev.reset()
+    else:
+        dev.reset()
+    assert transport.resets == resets

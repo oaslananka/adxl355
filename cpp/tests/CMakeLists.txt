@@ -12,3 +12,10 @@ elseif(MSVC)
     target_compile_options(test_adxl355_cpp_noexcept PRIVATE /GR-)
 endif()
 add_test(NAME test_adxl355_cpp_noexcept COMMAND test_adxl355_cpp_noexcept)
+
+# The header must detect a build without exceptions on its own (Arduino IDE).
+if(NOT MSVC)
+    add_library(adxl355_cpp_autodetect OBJECT test_adxl355_cpp_autodetect.cpp)
+    target_link_libraries(adxl355_cpp_autodetect PRIVATE adxl355::cpp)
+    target_compile_options(adxl355_cpp_autodetect PRIVATE -fno-exceptions -fno-rtti)
+endif()

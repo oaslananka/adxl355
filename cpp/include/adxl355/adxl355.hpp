@@ -6,6 +6,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// AVR ships no C++ standard library, and some toolchains build without exceptions.
+#if !defined(ADXL355_CPP_NO_EXCEPTIONS) && \
+    (defined(__AVR__) || (defined(__GNUC__) && !defined(__EXCEPTIONS)))
+#define ADXL355_CPP_NO_EXCEPTIONS 1
+#endif
+
 #ifndef ADXL355_CPP_NO_EXCEPTIONS
 #include <memory>
 #include <stdexcept>

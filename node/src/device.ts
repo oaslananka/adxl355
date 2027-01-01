@@ -26,7 +26,12 @@ import {
   DeviceNotFoundError,
   DeviceStateError,
   InvalidConfigurationError,
+  ResetVerificationError,
 } from "./errors.js";
+
+const NVM_SHADOW_REG = 0x50;
+const NVM_SHADOW_LENGTH = 5;
+const RESET_ATTEMPTS = 5;
 
 /**
  * ADXL355 accelerometer driver.
@@ -35,6 +40,7 @@ export class ADXL355 {
   private readonly transport: Transport;
   private range: RangeEnum;
   private initialized: boolean;
+  private nvmShadow?: Uint8Array;
 
   constructor(transport: Transport) {
     this.transport = transport;
@@ -132,6 +138,9 @@ export class ADXL355 {
       );
     }
 
+    // Keep the first capture: it is the reference for every later reset.
+    this.nvmShadow ??= Uint8Array.from(await this.readExact(NVM_SHADOW_REG, NVM_SHADOW_LENGTH));
+
     const rangeBits = (await this.readU8(Reg.RANGE)) & RANGE_SEL_MASK;
     if (![Range.G2, Range.G4, Range.G8].includes(rangeBits as Range)) {
       throw new InvalidConfigurationError(
@@ -149,12 +158,23 @@ export class ADXL355 {
     return true;
   }
 
-  /** Perform a software reset. */
+  /**
+   * Perform a software reset. The NVM shadow registers are compared with the
+   * first probe's values and the reset is repeated, at most five times, until
+   * they match (Rev.D, REVID 0x01 and earlier). Probe once after power-up.
+   */
   async reset(): Promise<void> {
     this.ensureInitialized();
-    await this.writeU8(Reg.RESET, RESET_CODE);
-    await this.delayMs(10);
-    this.range = Range.G2;
+    for (let attempt = 0; attempt < RESET_ATTEMPTS; attempt++) {
+      await this.writeU8(Reg.RESET, RESET_CODE);
+      this.range = Range.G2;
+      await this.delayMs(10);
+      const shadow = await this.readExact(NVM_SHADOW_REG, NVM_SHADOW_LENGTH);
+      if (shadow.every((value, index) => value === this.nvmShadow?.[index])) {
+        return;
+      }
+    }
+    throw new ResetVerificationError();
   }
 
   /** Set the acceleration range, preserving unrelated bits. */
