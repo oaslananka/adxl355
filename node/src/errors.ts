@@ -45,3 +45,11 @@ export class DataNotReadyError extends ADXL355Error {
     this.name = "DataNotReadyError";
   }
 }
+
+/** NVM shadow registers still differed after bounded software resets. */
+export class ResetVerificationError extends ADXL355Error {
+  constructor(message = "NVM shadow registers differ after reset; power-cycle") {
+    super(message);
+    this.name = "ResetVerificationError";
+  }
+}

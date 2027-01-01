@@ -115,6 +115,8 @@ class SonarIntegrationTests(unittest.TestCase):
         self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", text)
         self.assertIn("sonar-build/compile_commands.json", text)
         self.assertIn("go test -covermode=atomic -coverprofile=coverage.out", text)
+        self.assertIn("gcov --preserve-paths", text)
+        self.assertIn("npm test -- --coverage", text)
         self.assertIn("requirements/python/ci-test.txt", text)
         self.assertIn("coverage run --append --branch", text)
         self.assertIn("relative_files = True", text)
@@ -148,6 +150,12 @@ class SonarIntegrationTests(unittest.TestCase):
             "sonar-build/compile_commands.json",
         )
         self.assertEqual(properties["sonar.go.coverage.reportPaths"], "go/coverage.out")
+        self.assertEqual(
+            properties["sonar.cfamily.gcov.reportsPath"], "sonar-build/gcov"
+        )
+        self.assertEqual(
+            properties["sonar.javascript.lcov.reportPaths"], "node/coverage/lcov.info"
+        )
         self.assertEqual(
             properties["sonar.python.coverage.reportPaths"],
             "sonar-build/python-coverage.xml",

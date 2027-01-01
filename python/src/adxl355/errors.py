@@ -49,6 +49,10 @@ class RestoreError(ADXL355Error):
         self.failures = failures
 
 
+class ResetVerificationError(ADXL355Error):
+    """NVM shadow registers still differed after bounded software resets."""
+
+
 class FifoReadError(ADXL355Error):
     """Base for FIFO marker, empty, overrun, and framing failures."""
 

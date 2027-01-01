@@ -102,9 +102,9 @@ extern "C" {
 #define ADXL355_FILTER_HPF_SHIFT  4U
 
 /* Activity enable bits (datasheet Rev.D, Table 35) */
-#define ADXL355_ACT_EN_Z          (1U << 3)
-#define ADXL355_ACT_EN_Y          (1U << 2)
-#define ADXL355_ACT_EN_X          (1U << 1)
+#define ADXL355_ACT_EN_Z          (1U << 2)
+#define ADXL355_ACT_EN_Y          (1U << 1)
+#define ADXL355_ACT_EN_X          (1U << 0)
 
 /* SPI command byte helpers (datasheet Rev.D, SPI Protocol section) */
 #define ADXL355_SPI_READ_CMD(reg)   (((reg) << 1) | 0x01U)

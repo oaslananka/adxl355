@@ -67,7 +67,7 @@ class MutationTransport:
 
     def read_register(self, reg: int, length: int = 1) -> bytes:
         self.reads += 1
-        if self.valid_probe and self.reads <= 5:
+        if self.valid_probe and self.reads <= 6:
             probe_values = {
                 int(Register.DEVID_AD): DEVID_AD,
                 int(Register.DEVID_MST): DEVID_MST,

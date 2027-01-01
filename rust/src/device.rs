@@ -20,12 +20,17 @@ pub trait Transport {
     fn delay_ms(&mut self, ms: u32);
 }
 
+const NVM_SHADOW_REG: u8 = 0x50;
+const NVM_SHADOW_LEN: u8 = 5;
+const RESET_ATTEMPTS: u8 = 5;
+
 /// ADXL355 accelerometer driver.
 #[derive(Debug)]
 pub struct Adxl355<T: Transport> {
     transport: T,
     range: Range,
     initialized: bool,
+    nvm_shadow: Option<Vec<u8>>,
 }
 
 impl<T: Transport> Adxl355<T> {
@@ -35,6 +40,7 @@ impl<T: Transport> Adxl355<T> {
             transport,
             range: Range::G2,
             initialized: false,
+            nvm_shadow: None,
         }
     }
 
@@ -126,6 +132,11 @@ impl<T: Transport> Adxl355<T> {
             });
         }
 
+        // Keep the first capture: it is the reference for every later reset.
+        if self.nvm_shadow.is_none() {
+            self.nvm_shadow = Some(self.read_exact(NVM_SHADOW_REG, NVM_SHADOW_LEN)?);
+        }
+
         let range_value = self.read_u8(registers::reg::RANGE)?;
         let detected_range =
             Range::from_register(range_value).ok_or(Error::InvalidConfiguration {
@@ -143,12 +154,22 @@ impl<T: Transport> Adxl355<T> {
     }
 
     /// Perform a software reset.
+    ///
+    /// The NVM shadow registers are compared with the first probe's values and
+    /// the reset is repeated, at most five times, until they match (Rev.D,
+    /// REVID 0x01 and earlier). Probe once after power-up, before any reset.
     pub fn reset(&mut self) -> Result<(), Error<T::Error>> {
         self.ensure_initialized()?;
-        self.write_u8(registers::reg::RESET, registers::RESET_CODE)?;
-        self.transport.delay_ms(10);
-        self.range = Range::G2;
-        Ok(())
+        for _ in 0..RESET_ATTEMPTS {
+            self.write_u8(registers::reg::RESET, registers::RESET_CODE)?;
+            self.range = Range::G2;
+            self.transport.delay_ms(10);
+            let shadow = self.read_exact(NVM_SHADOW_REG, NVM_SHADOW_LEN)?;
+            if self.nvm_shadow.as_ref() == Some(&shadow) {
+                return Ok(());
+            }
+        }
+        Err(Error::ResetVerification)
     }
 
     /// Set the acceleration range.

@@ -30,7 +30,7 @@ class FakeHardwareTransport:
     speed_hz = 1_000_000
 
     def __init__(self) -> None:
-        self.regs = bytearray(0x40)
+        self.regs = bytearray(0x80)
         self.regs[Register.DEVID_AD] = DEVID_AD
         self.regs[Register.DEVID_MST] = DEVID_MST
         self.regs[Register.PARTID] = PARTID

@@ -1,10 +1,19 @@
 package adxl355
 
+import "bytes"
+
+const (
+	nvmShadowReg    = 0x50
+	nvmShadowLength = 5
+	resetAttempts   = 5
+)
+
 // Device is the ADXL355 accelerometer driver.
 type Device struct {
 	transport   Transport
 	rangeMode   Range
 	initialized bool
+	nvmShadow   []byte
 }
 
 // New creates a new ADXL355 device instance.
@@ -97,6 +106,15 @@ func (d *Device) Probe() (bool, error) {
 		return false, ErrBadDevice
 	}
 
+	// Keep the first capture: it is the reference for every later reset.
+	if d.nvmShadow == nil {
+		shadow, err := d.readExact(nvmShadowReg, nvmShadowLength)
+		if err != nil {
+			return false, err
+		}
+		d.nvmShadow = bytes.Clone(shadow)
+	}
+
 	rangeValue, err := d.readU8(RegRANGE)
 	if err != nil {
 		return false, err
@@ -121,17 +139,28 @@ func (d *Device) Probe() (bool, error) {
 	return true, nil
 }
 
-// Reset performs a software reset.
+// Reset performs a software reset. The NVM shadow registers are compared with
+// the first probe's values and the reset is repeated, at most five times, until
+// they match (Rev.D, REVID 0x01 and earlier). Probe once after power-up.
 func (d *Device) Reset() error {
 	if err := d.ensureInitialized(); err != nil {
 		return err
 	}
-	if err := d.writeU8(RegRESET, RESET_CODE); err != nil {
-		return err
+	for range resetAttempts {
+		if err := d.writeU8(RegRESET, RESET_CODE); err != nil {
+			return err
+		}
+		d.rangeMode = Range2G
+		d.transport.DelayMs(10)
+		shadow, err := d.readExact(nvmShadowReg, nvmShadowLength)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(shadow, d.nvmShadow) {
+			return nil
+		}
 	}
-	d.transport.DelayMs(10)
-	d.rangeMode = Range2G
-	return nil
+	return ErrResetVerify
 }
 
 // SetRange sets the acceleration range, preserving unrelated bits.

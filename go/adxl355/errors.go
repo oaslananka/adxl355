@@ -10,4 +10,5 @@ var (
 	ErrNotReady     = errors.New("data not ready")
 	ErrTimeout      = errors.New("timeout")
 	ErrUnsupported  = errors.New("unsupported operation")
+	ErrResetVerify  = errors.New("NVM shadow registers differ after reset; power-cycle")
 )

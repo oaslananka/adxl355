@@ -64,6 +64,8 @@ pub enum Error<E> {
     Unsupported,
     /// Restoring a previously active hardware state failed.
     Restore(E),
+    /// NVM shadow registers still differed after bounded software resets.
+    ResetVerification,
 }
 
 impl<E> Error<E> {
@@ -112,6 +114,9 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Self::Timeout => write!(f, "operation timed out"),
             Self::Unsupported => write!(f, "unsupported operation"),
             Self::Restore(source) => write!(f, "failed to restore device state: {source}"),
+            Self::ResetVerification => {
+                write!(f, "NVM shadow registers differ after reset; power-cycle")
+            }
         }
     }
 }

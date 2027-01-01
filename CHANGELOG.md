@@ -7,8 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.0] - Unreleased
 
-This is the proposed first non-prerelease package version. It is **not yet
-published**. The maintainer explicitly accepts publication without renewed
+`0.1.0` was published to PyPI, npm, crates.io and `go/v0.1.0` on 2026-11-06. The
+heading stays `Unreleased` until the next version is chosen, because the version
+tooling requires it.
+
+### Since the published 0.1.0
+
+These changes are **not** in the published packages.
+
+- Software reset now compares the NVM shadow registers (0x50-0x54) with the
+  values captured by the first probe and repeats the reset, at most five times,
+  until they match (datasheet Rev.D, REVID 0x01 and earlier). All languages.
+  A persistent mismatch is reported: `ADXL355_ERR_RESTORE` (C/C++),
+  `ResetVerificationError` (Python, Node.js), `ErrResetVerify` (Go),
+  `Error::ResetVerification` (Rust, a **breaking** new variant).
+- `adxl355_t` has two new members for the shadow-register reference; recompile
+  against the new header.
+- `ADXL355_ACT_EN_X/Y/Z` are bits 0/1/2; they were shifted up by one.
+- `adxl355.hpp` selects the exception-free API by itself on AVR and in builds
+  without exceptions.
+- The self-test header comment no longer claims that a NULL config is accepted.
+
+The maintainer explicitly accepts publication without renewed
 paired SPI/I2C physical acceptance. **Hardware behavior on the latest
 sensor-facing code is NOT VERIFIED:** the only accepted paired physical
 evidence belongs to the older alpha.3 source commit. A SemVer version is not

@@ -652,6 +652,39 @@ static void test_set_power_mode(void)
     TEST_END();
 }
 
+static int shadow_glitches;
+
+static void corrupting_delay(void *ctx, uint32_t ms)
+{
+    adxl355_mock_bus_t *mock = (adxl355_mock_bus_t *)ctx;
+    (void)ms;
+    mock->regs[0x50] = (shadow_glitches-- > 0) ? 0xEEU : 0x11U;
+}
+
+static void test_reset_verifies_nvm_shadow(void)
+{
+    TEST_START("reset_verifies_nvm_shadow");
+    adxl355_mock_bus_t mock;
+    adxl355_t dev;
+    adxl355_mock_bus_init(&mock);
+    adxl355_mock_bus_set_identity_ok(&mock);
+    mock.regs[0x50] = 0x11U;
+    adxl355_bus_t bus = adxl355_mock_bus_get_interface(&mock);
+    bus.delay_ms = corrupting_delay;
+    TEST_ASSERT(adxl355_init(&dev, &bus) == ADXL355_OK, "init");
+    TEST_ASSERT(adxl355_probe(&dev) == ADXL355_OK, "probe");
+    shadow_glitches = 2;
+    TEST_ASSERT(adxl355_reset(&dev) == ADXL355_OK, "reset retries until shadow matches");
+    TEST_ASSERT(shadow_glitches == -1, "three reset attempts");
+    shadow_glitches = 100;
+    TEST_ASSERT(adxl355_reset(&dev) == ADXL355_ERR_RESTORE, "persistent mismatch fails");
+    TEST_ASSERT(shadow_glitches == 95, "bounded to five attempts");
+    TEST_ASSERT((ADXL355_ACT_EN_X | ADXL355_ACT_EN_Y | ADXL355_ACT_EN_Z) == 0x07U &&
+                    ADXL355_ACT_EN_X == 0x01U && ADXL355_ACT_EN_Z == 0x04U,
+                "ACT_EN bits follow Rev.D");
+    TEST_END();
+}
+
 static void test_reset(void)
 {
     TEST_START("reset");
@@ -1818,6 +1851,7 @@ int main(void)
     test_status_string();
     test_set_power_mode();
     test_reset();
+    test_reset_verifies_nvm_shadow();
     test_temperature_reserved_nibble_ignored();
     test_temperature_short_read_returns_bus_error();
     test_temperature_retries_on_high_byte_rollover();
