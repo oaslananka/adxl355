@@ -21,8 +21,8 @@
     "node": [
       {
         "count": 1,
-        "max_bytes": 25000,
-        "measured_bytes": 11521,
+        "max_bytes": 40000,
+        "measured_bytes": 31899,
         "name": "node-tarball",
         "pattern": "*.tgz"
       }
@@ -30,15 +30,15 @@
     "python": [
       {
         "count": 1,
-        "max_bytes": 25000,
-        "measured_bytes": 15855,
+        "max_bytes": 45000,
+        "measured_bytes": 37270,
         "name": "python-wheel",
         "pattern": "*.whl"
       },
       {
         "count": 1,
-        "max_bytes": 25000,
-        "measured_bytes": 13297,
+        "max_bytes": 40000,
+        "measured_bytes": 31803,
         "name": "python-sdist",
         "pattern": "*.tar.gz"
       }
@@ -54,8 +54,8 @@
     "rust": [
       {
         "count": 1,
-        "max_bytes": 20000,
-        "measured_bytes": 10605,
+        "max_bytes": 30000,
+        "measured_bytes": 24360,
         "name": "rust-crate",
         "pattern": "*.crate"
       }
@@ -63,7 +63,7 @@
   },
   "measurement_basis": {
     "commit": "04f9ea614fdffe11619d48df145b01fba23b085b",
-    "notes": "Clean-checkout release-gate measurement after adding maintained Go Linux SPI/I2C transports and bounded hardware examples. The 17,388-byte Go archive contains only tracked Go source/tests plus go.mod/go.sum; the 22,000-byte limit preserves reviewed alpha-development headroom."
+    "notes": "Clean-checkout release-gate measurement after adding maintained Go Linux SPI/I2C transports and bounded hardware examples. The 17,388-byte Go archive contains only tracked Go source/tests plus go.mod/go.sum; the 22,000-byte limit preserves reviewed alpha-development headroom. Node, Python and Rust limits were re-measured for the GPL-3.0-only packages: the growth over 0.1.0 is the 35,149-byte GPL license text and the COPYRIGHT notice; archive listings showed no tests, build output or unrelated assets."
   },
   "schema_version": 1
 }
