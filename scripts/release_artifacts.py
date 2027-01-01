@@ -220,7 +220,12 @@ def inspect_node(directory: Path, version: str, *, smoke: bool) -> dict[str, obj
     for required_link in ("CHANGELOG.md", "security/policy", "LICENSE"):
         if required_link not in node_readme:
             raise ArtifactError(f"npm package README is missing {required_link}")
-    allowed_roots = {"package/LICENSE", "package/README.md", "package/package.json"}
+    allowed_roots = {
+        "package/COPYRIGHT",
+        "package/LICENSE",
+        "package/README.md",
+        "package/package.json",
+    }
     for name in names:
         if name in allowed_roots or name.startswith("package/dist/"):
             continue

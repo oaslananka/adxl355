@@ -69,7 +69,7 @@ class CppEmbeddedTests(unittest.TestCase):
 
     def test_platformio_manifest_and_uno_fixture_are_pinned(self) -> None:
         manifest = json.loads(LIBRARY_JSON.read_text())
-        self.assertEqual(manifest["version"], "0.2.0")
+        self.assertEqual(manifest["version"], "0.2.1")
         self.assertEqual(manifest["frameworks"], ["arduino"])
         self.assertEqual(manifest["platforms"], ["atmelavr"])
         self.assertEqual(manifest["build"]["srcDir"], "embedded/arduino/src")

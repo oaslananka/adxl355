@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - Unreleased
+## [0.2.1] - Unreleased
+
+`v0.2.0` was tagged but **not published**: its release gate stopped on package
+size budgets and the npm file list, both outdated for the GPL license files.
+`0.2.1` is the same driver with those release checks updated.
 
 **License change:** `0.2.0` and later are GPL-3.0-only. `0.1.0` and earlier
 releases stay available under MIT. Distributing software that includes this

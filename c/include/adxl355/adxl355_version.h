@@ -7,9 +7,9 @@ extern "C" {
 
 #define ADXL355_VERSION_MAJOR 0
 #define ADXL355_VERSION_MINOR 2
-#define ADXL355_VERSION_PATCH 0
+#define ADXL355_VERSION_PATCH 1
 
-#define ADXL355_VERSION_STRING "0.2.0"
+#define ADXL355_VERSION_STRING "0.2.1"
 
 #ifdef __cplusplus
 }
