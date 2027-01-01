@@ -170,7 +170,7 @@ export class ADXL355 {
       this.range = Range.G2;
       await this.delayMs(10);
       const shadow = await this.readExact(NVM_SHADOW_REG, NVM_SHADOW_LENGTH);
-      if (shadow.every((value, index) => value === this.nvmShadow?.[index])) {
+      if (shadow.join() === this.nvmShadow?.join()) {
         return;
       }
     }
