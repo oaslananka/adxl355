@@ -710,3 +710,28 @@ jobs:
             --require-published \
             --attempts 60 \
             --interval-seconds 10
+
+  publish-esp-component:
+    name: Publish ESP-IDF component to the ESP Component Registry
+    # Skipped until the maintainer sets the namespace, after adding this
+    # workflow as a trusted uploader on components.espressif.com.
+    if: ${{ vars.REGISTRY_PUBLISHING_ENABLED == 'true' && vars.ESP_COMPONENT_NAMESPACE != '' }}
+    permissions:
+      contents: read
+      id-token: write
+    environment: release
+    needs: [preflight, release-bundle, hil-policy]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.release_sha }}
+          persist-credentials: false
+      - name: Upload with the ESP Component Registry trusted uploader
+        uses: espressif/upload-components-ci-action@2ce17d73e35473317c1419dbd4f007aacb593040 # v2.2.1
+        with:
+          namespace: ${{ vars.ESP_COMPONENT_NAMESPACE }}
+          components: "adxl355: ."
+          repository_url: https://github.com/oaslananka/adxl355.git
+          commit_sha: ${{ needs.preflight.outputs.release_sha }}

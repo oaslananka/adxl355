@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The release workflow can upload the ESP-IDF component to the ESP Component
+  Registry with a trusted uploader. The component contains only the C core, the
+  C++ header and the ESP-IDF adapter.
+
 ## [0.3.0] - Unreleased
 
 Adds ESP32 and Arduino support to the C core and C++ wrappers. The Python,
