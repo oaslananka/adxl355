@@ -1,7 +1,6 @@
 #include "adxl355/adxl355_esp_idf.h"
 
 #include <limits.h>
-#include <string.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -12,8 +11,7 @@ static int bus_read(void *ctx, uint8_t reg, uint8_t *data, size_t length)
     if (context == NULL || data == NULL || length == 0U || length > (size_t)(INT_MAX / 8)) {
         return -1;
     }
-    spi_transaction_t transaction;
-    memset(&transaction, 0, sizeof(transaction));
+    spi_transaction_t transaction = {0};
     transaction.cmd = (uint16_t)(((unsigned)reg << 1U) | 0x01U);
     transaction.rxlength = length * 8U;
     transaction.rx_buffer = data;
@@ -29,8 +27,7 @@ static int bus_write(void *ctx, uint8_t reg, const uint8_t *data, size_t length)
     if (context == NULL || data == NULL || length == 0U || length > (size_t)(INT_MAX / 8)) {
         return -1;
     }
-    spi_transaction_t transaction;
-    memset(&transaction, 0, sizeof(transaction));
+    spi_transaction_t transaction = {0};
     transaction.cmd = (uint16_t)((unsigned)reg << 1U);
     transaction.length = length * 8U;
     transaction.tx_buffer = data;
@@ -56,8 +53,7 @@ esp_err_t adxl355_esp_idf_open(adxl355_esp_idf_t *context,
     if (context == NULL || bus == NULL || chip_select_pin < 0 || clock_hz <= 0) {
         return ESP_ERR_INVALID_ARG;
     }
-    spi_device_interface_config_t config;
-    memset(&config, 0, sizeof(config));
+    spi_device_interface_config_t config = {0};
     config.command_bits = 8;
     config.mode = 0;
     config.clock_speed_hz = clock_hz;
@@ -69,7 +65,7 @@ esp_err_t adxl355_esp_idf_open(adxl355_esp_idf_t *context,
     if (error != ESP_OK) {
         return error;
     }
-    memset(bus, 0, sizeof(*bus));
+    *bus = (adxl355_bus_t){0};
     bus->read = bus_read;
     bus->write = bus_write;
     bus->delay_ms = bus_delay_ms;

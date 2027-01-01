@@ -1,7 +1,6 @@
 /* The ESP-IDF adapter against stand-in SPI and FreeRTOS calls. */
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "adxl355/adxl355_esp_idf.h"
 #include "freertos/task.h"
@@ -45,7 +44,10 @@ esp_err_t spi_device_transmit(spi_device_handle_t handle, spi_transaction_t *tra
     CHECK(handle == (spi_device_handle_t)&fake_device);
     last_transaction = *transaction;
     if (transaction->rx_buffer != NULL && transmit_result == ESP_OK) {
-        memset(transaction->rx_buffer, 0xA5, transaction->rxlength / 8U);
+        uint8_t *received = transaction->rx_buffer;
+        for (size_t i = 0U; i < transaction->rxlength / 8U; i++) {
+            received[i] = 0xA5U;
+        }
     }
     return transmit_result;
 }
