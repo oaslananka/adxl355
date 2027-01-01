@@ -266,6 +266,15 @@ PLATFORMIO_CORE_DIR="${TMPDIR:-/tmp}/adxl355-platformio" pio pkg pack . \
 PLATFORMIO_CORE_DIR="${TMPDIR:-/tmp}/adxl355-platformio" pio run -d embedded/platformio/uno
 ```
 
+## ESP32 compile gates
+
+`arduino-esp32` compiles `examples/BasicRead` with `arduino-cli` for ESP32-S3
+(arduino-esp32 3.3.13) and Arduino Uno. `platformio-esp32` compiles the same
+sketch with the pinned `espressif32` platform. `esp-idf` builds
+`examples/esp_idf_basic_read` with ESP-IDF 5.5.7 (ESP32-S3 and ESP32) and 6.1.1
+(ESP32-S3). The C tests build the ESP-IDF SPI adapter against stand-in headers.
+These are compile and mock evidence, not physical HIL.
+
 ## Required CI Quality Gates
 
 The primary workflow keeps stable language job names while enforcing more than

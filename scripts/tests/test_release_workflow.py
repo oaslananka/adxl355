@@ -27,6 +27,21 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def load_release(self) -> dict[str, Any]:
         return cast(dict[str, Any], yaml.safe_load(RELEASE_WORKFLOW.read_text()))
 
+    def test_publish_verification_outlasts_registry_propagation(self) -> None:
+        # npm 0.2.1 was published but not yet visible after 60 seconds.
+        jobs = self.load_release()["jobs"]
+        for job_name in PUBLISH_JOBS:
+            verify = [
+                str(step["run"])
+                for step in jobs[job_name]["steps"]
+                if "--require-published" in str(step.get("run", ""))
+            ]
+            self.assertEqual(len(verify), 1, job_name)
+            words = verify[0].replace("\\\n", " ").split()
+            attempts = int(words[words.index("--attempts") + 1])
+            interval = int(words[words.index("--interval-seconds") + 1])
+            self.assertGreaterEqual((attempts - 1) * interval, 300, job_name)
+
     def test_placeholder_gate_is_removed(self) -> None:
         text = RELEASE_WORKFLOW.read_text()
         self.assertNotIn("assumes CI was green", text)

@@ -1,4 +1,23 @@
-# Embedded C++ integration
+# Embedded integration
+
+## ESP32 and Arduino
+
+| You use | Start here |
+| :-- | :-- |
+| Arduino IDE or `arduino-cli` | Install this repository as a ZIP library, open **File > Examples > ADXL355 C and CPP Driver > BasicRead** |
+| PlatformIO | `pio run -d embedded/platformio/esp32s3 -t upload` |
+| ESP-IDF 5.3 or later | `idf.py -C examples/esp_idf_basic_read set-target esp32s3 build flash monitor` |
+
+Default ESP32-S3 DevKitC-1 wiring: CS=10, MOSI=11, SCLK=12, MISO=13. The sensor
+is a 3.3 V part.
+
+`src/` is the Arduino 1.5 library layout. Each file there only includes the
+authoritative source. The root `CMakeLists.txt` and `idf_component.yml` make the
+checkout an ESP-IDF component; `adxl355/adxl355_esp_idf.h` adapts an already
+initialized `spi_master` bus to the C core. The library is not listed in the
+Arduino Library Registry or the ESP Component Registry.
+
+## Arduino C++ layer
 
 The Arduino/PlatformIO layer is intentionally thin:
 

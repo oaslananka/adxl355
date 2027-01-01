@@ -71,7 +71,7 @@ class CppEmbeddedTests(unittest.TestCase):
         manifest = json.loads(LIBRARY_JSON.read_text())
         self.assertEqual(manifest["version"], "0.2.1")
         self.assertEqual(manifest["frameworks"], ["arduino"])
-        self.assertEqual(manifest["platforms"], ["atmelavr"])
+        self.assertEqual(manifest["platforms"], ["atmelavr", "espressif32"])
         self.assertEqual(manifest["build"]["srcDir"], "embedded/arduino/src")
         self.assertIn(
             "embedded/arduino/src/adxl355_core.c", manifest["export"]["include"]
@@ -92,6 +92,35 @@ class CppEmbeddedTests(unittest.TestCase):
         self.assertIn("framework = arduino", fixture)
         self.assertIn("symlink://../../..", fixture)
         self.assertIn("ADXL355_CPP_NO_EXCEPTIONS=1", fixture)
+
+    def test_arduino_layout_forwards_to_the_authoritative_sources(self) -> None:
+        # Arduino compiles src/ only; every file there must be a forwarder.
+        sources = [path for path in (REPO_ROOT / "src").rglob("*") if path.is_file()]
+        self.assertTrue(sources)
+        for path in sources:
+            code = [
+                line
+                for line in path.read_text().splitlines()
+                if line and not line.startswith("/*")
+            ]
+            self.assertEqual(len(code), 1, path)
+            match = re.fullmatch(r'#include "([^"]+)"', code[0])
+            self.assertIsNotNone(match, path)
+            self.assertTrue((path.parent / match.group(1)).is_file(), path)
+        properties = (REPO_ROOT / "library.properties").read_text()
+        self.assertIn("\narchitectures=avr,esp32\n", properties)
+        self.assertIn("\nincludes=ADXL355_Driver.h\n", properties)
+        sketch = REPO_ROOT / "examples" / "BasicRead" / "BasicRead.ino"
+        self.assertIn("#include <ADXL355_Driver.h>", sketch.read_text())
+
+    def test_esp_idf_component_builds_the_authoritative_c_core(self) -> None:
+        cmake = (REPO_ROOT / "CMakeLists.txt").read_text()
+        self.assertIn('"c/src/adxl355.c"', cmake)
+        self.assertIn('"embedded/esp-idf/src/adxl355_esp_idf.c"', cmake)
+        adapter = (
+            REPO_ROOT / "embedded" / "esp-idf" / "src" / "adxl355_esp_idf.c"
+        ).read_text()
+        self.assertNotIn("ADXL355_REG_", adapter)
 
     def test_renovate_custom_manager_matches_platformio_pin(self) -> None:
         renovate = json.loads((REPO_ROOT / "renovate.json").read_text())

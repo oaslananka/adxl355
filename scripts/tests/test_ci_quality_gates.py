@@ -303,6 +303,9 @@ class CiQualityGateTests(unittest.TestCase):
             "go",
             "go-oldest",
             "embedded",
+            "arduino-esp32",
+            "platformio-esp32",
+            "esp-idf",
             "fuzz",
             "consistency",
         }

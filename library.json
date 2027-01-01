@@ -27,9 +27,11 @@
     "arduino"
   ],
   "platforms": [
-    "atmelavr"
+    "atmelavr",
+    "espressif32"
   ],
   "headers": [
+    "ADXL355_Driver.h",
     "adxl355/adxl355.hpp",
     "adxl355/arduino_spi.hpp"
   ],
@@ -47,9 +49,12 @@
       "c/include/adxl355/*.h",
       "c/src/adxl355.c",
       "cpp/include/adxl355/*.hpp",
+      "embedded/arduino/include/ADXL355_Driver.h",
       "embedded/arduino/include/adxl355/*",
       "embedded/arduino/src/adxl355_core.c",
-      "embedded/platformio/uno/*"
+      "embedded/platformio/uno/*",
+      "embedded/platformio/esp32s3/*",
+      "examples/BasicRead/*"
     ]
   }
 }

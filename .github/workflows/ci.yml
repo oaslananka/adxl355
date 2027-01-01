@@ -556,6 +556,127 @@ jobs:
           PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
         run: pio run -d embedded/platformio/uno
 
+  # ── ESP32: Arduino, PlatformIO and ESP-IDF compile gates ─────────────
+  arduino-esp32:
+    name: Arduino sketch (${{ matrix.board }})
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: esp32s3
+            fqbn: esp32:esp32:esp32s3:CDCOnBoot=cdc
+            platform: esp32:esp32
+            version: "3.3.13"
+            index: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          - board: uno
+            fqbn: arduino:avr:uno
+            platform: arduino:avr
+            version: "1.8.6"
+            index: https://downloads.arduino.cc/packages/package_index.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Compile the example against this checkout
+        uses: arduino/compile-sketches@3f3921bad94c706a153e6d7294445b49d7f76a63 # v1.1.4
+        with:
+          fqbn: ${{ matrix.fqbn }}
+          platforms: |
+            - name: ${{ matrix.platform }}
+              version: ${{ matrix.version }}
+              source-url: ${{ matrix.index }}
+          libraries: |
+            - source-path: ./
+          sketch-paths: |
+            - examples/BasicRead
+          cli-compile-flags: |
+            - --export-binaries
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arduino-${{ matrix.board }}-firmware
+          path: examples/BasicRead/build/**
+          if-no-files-found: error
+          retention-days: 7
+
+  platformio-esp32:
+    name: PlatformIO (ESP32-S3)
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install hash-locked PlatformIO Core
+        run: >
+          python -m pip install --disable-pip-version-check
+          --require-hashes --no-deps --only-binary=:all:
+          -r requirements/python/platformio.txt
+      - name: Install PlatformIO packages for the ESP32-S3 fixture
+        env:
+          PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
+        run: scripts/retry.sh --attempts 4 --pauses "5 15 30" -- pio pkg install -d embedded/platformio/esp32s3
+      - name: Compile the ESP32-S3 fixture
+        env:
+          PLATFORMIO_CORE_DIR: ${{ runner.temp }}/platformio
+        run: pio run -d embedded/platformio/esp32s3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: platformio-esp32s3-firmware
+          path: embedded/platformio/esp32s3/.pio/build/esp32s3/*.bin
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  esp-idf:
+    name: ESP-IDF (${{ matrix.idf }}, ${{ matrix.target }})
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - idf: v5.5.7
+            target: esp32s3
+          - idf: v5.5.7
+            target: esp32
+          - idf: v6.1.1
+            target: esp32s3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - name: Build the example against this checkout
+        uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          esp_idf_version: ${{ matrix.idf }}
+          target: ${{ matrix.target }}
+          path: examples/esp_idf_basic_read
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: esp-idf-${{ matrix.idf }}-${{ matrix.target }}-firmware
+          path: |
+            examples/esp_idf_basic_read/build/*.bin
+            examples/esp_idf_basic_read/build/bootloader/bootloader.bin
+            examples/esp_idf_basic_read/build/partition_table/partition-table.bin
+            examples/esp_idf_basic_read/build/flash_args
+          if-no-files-found: error
+          retention-days: 7
+
   # ── Bounded fuzz smoke ────────────────────────────────────────────────
   fuzz:
     name: Fuzz smoke
@@ -689,6 +810,9 @@ jobs:
       - go
       - go-oldest
       - embedded
+      - arduino-esp32
+      - platformio-esp32
+      - esp-idf
       - fuzz
       - consistency
     runs-on: ubuntu-26.04
@@ -708,6 +832,9 @@ jobs:
           GO: ${{ needs.go.result }}
           GO_OLDEST: ${{ needs.go-oldest.result }}
           EMBEDDED: ${{ needs.embedded.result }}
+          ARDUINO_ESP32: ${{ needs.arduino-esp32.result }}
+          PLATFORMIO_ESP32: ${{ needs.platformio-esp32.result }}
+          ESP_IDF: ${{ needs.esp-idf.result }}
           FUZZ: ${{ needs.fuzz.result }}
           CONSISTENCY: ${{ needs.consistency.result }}
         run: |
@@ -715,6 +842,7 @@ jobs:
             "$C" "$CPP" \
             "$NATIVE_CLANG" "$NATIVE_MACOS" "$NATIVE_WINDOWS" "$NATIVE_ARM" \
             "$PYTHON" "$RUST" "$NODE" "$GO" "$GO_OLDEST" \
-            "$EMBEDDED" "$FUZZ" "$CONSISTENCY"; do
+            "$EMBEDDED" "$ARDUINO_ESP32" "$PLATFORMIO_ESP32" "$ESP_IDF" \
+            "$FUZZ" "$CONSISTENCY"; do
             test "$result" = success
           done

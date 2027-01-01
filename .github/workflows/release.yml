@@ -579,8 +579,8 @@ jobs:
             --directory "$OUT" \
             --version "$VERSION" \
             --require-published \
-            --attempts 30 \
-            --interval-seconds 2
+            --attempts 60 \
+            --interval-seconds 10
 
   publish-node:
     name: Publish Node.js package to npm
@@ -638,8 +638,8 @@ jobs:
             --directory "$OUT" \
             --version "$VERSION" \
             --require-published \
-            --attempts 30 \
-            --interval-seconds 2
+            --attempts 60 \
+            --interval-seconds 10
 
   publish-rust:
     name: Publish Rust crate to crates.io
@@ -708,5 +708,5 @@ jobs:
             --directory "$OUT" \
             --version "$VERSION" \
             --require-published \
-            --attempts 30 \
-            --interval-seconds 2
+            --attempts 60 \
+            --interval-seconds 10
