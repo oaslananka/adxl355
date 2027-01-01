@@ -274,6 +274,7 @@
       "var:errors.go:ErrInvalidArg = errors.New(\"invalid argument\")",
       "var:errors.go:ErrInvalidState = errors.New(\"invalid device state (call Probe first)\")",
       "var:errors.go:ErrNotReady = errors.New(\"data not ready\")",
+      "var:errors.go:ErrResetVerify = errors.New(\"NVM shadow registers differ after reset; power-cycle\")",
       "var:errors.go:ErrTimeout = errors.New(\"timeout\")",
       "var:errors.go:ErrUnsupported = errors.New(\"unsupported operation\")",
       "var:linuxio/types.go:ErrClosed = errors.New(\"linux transport is closed\")",
@@ -292,6 +293,7 @@
       "declaration:errors.ts:export class DeviceNotFoundError extends ADXL355Error",
       "declaration:errors.ts:export class DeviceStateError extends ADXL355Error",
       "declaration:errors.ts:export class InvalidConfigurationError extends ADXL355Error",
+      "declaration:errors.ts:export class ResetVerificationError extends ADXL355Error",
       "declaration:index.ts:export",
       "declaration:index.ts:export type",
       "declaration:linux/i2c.ts:export class LinuxI2cTransport implements Transport",
@@ -358,7 +360,8 @@
       "member:LinuxSpiTransport:async delayMs(ms: number): Promise<void>",
       "member:LinuxSpiTransport:async readRegister(reg: number, length: number): Promise<Uint8Array>",
       "member:LinuxSpiTransport:async writeRegister(reg: number, data: Uint8Array): Promise<void>",
-      "member:LinuxSpiTransport:static async open( options: LinuxSpiOptions ="
+      "member:LinuxSpiTransport:static async open( options: LinuxSpiOptions =",
+      "member:ResetVerificationError:constructor(message = \"NVM shadow registers differ after reset;"
     ],
     "python": [
       "enum:Axis.X=0",
@@ -509,7 +512,7 @@
       "value:SCALE_4G_G_PER_LSB=7.8e-06",
       "value:SCALE_8G_G_PER_LSB=1.56e-05",
       "value:STANDARD_GRAVITY_M_S2=9.80665",
-      "value:__version__='0.1.0'"
+      "value:__version__='0.2.0'"
     ],
     "rust": [
       "declaration:device.rs:pub fn decode_raw20(b0: u8, b1: u8, b2: u8) -> i32",
@@ -621,5 +624,5 @@
       "declaration:types.rs:pub struct RawXyz"
     ]
   },
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

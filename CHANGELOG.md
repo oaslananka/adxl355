@@ -5,30 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [0.2.0] - Unreleased
 
-`0.1.0` was published to PyPI, npm, crates.io and `go/v0.1.0` on 2026-11-06. The
-heading stays `Unreleased` until the next version is chosen, because the version
-tooling requires it.
+**License change:** `0.2.0` and later are GPL-3.0-only. `0.1.0` and earlier
+releases stay available under MIT. Distributing software that includes this
+driver now carries the GPL v3 source-sharing terms; see
+[LICENSING.md](LICENSING.md).
 
-### Since the published 0.1.0
+**Hardware behavior of this release is NOT VERIFIED:** no new paired SPI/I2C
+physical acceptance was run, and the maintainer explicitly accepts publication
+on that basis.
 
-These changes are **not** in the published packages.
+### Changed
 
-- Software reset now compares the NVM shadow registers (0x50-0x54) with the
-  values captured by the first probe and repeats the reset, at most five times,
-  until they match (datasheet Rev.D, REVID 0x01 and earlier). All languages.
-  A persistent mismatch is reported: `ADXL355_ERR_RESTORE` (C/C++),
-  `ResetVerificationError` (Python, Node.js), `ErrResetVerify` (Go),
-  `Error::ResetVerification` (Rust, a **breaking** new variant).
-- `adxl355_t` has two new members for the shadow-register reference; recompile
-  against the new header.
+- **Breaking (license):** MIT to GPL-3.0-only.
+- **Breaking (Python):** Python 3.11 or later is required. CI tests Python 3.11,
+  3.12, 3.13, 3.14 and 3.15.
+- **Breaking (Rust):** `Error` has a new `ResetVerification` variant.
+- **Breaking (C):** `adxl355_t` has two new members for the shadow-register
+  reference; recompile against the new header.
+- `probe()` also reads registers 0x50-0x54, so custom transports and mocks must
+  accept those addresses.
+
+### Fixed
+
+- Software reset compares the NVM shadow registers with the values captured by
+  the first probe and repeats the reset, at most five times, until they match
+  (datasheet Rev.D, REVID 0x01 and earlier). All languages. A persistent
+  mismatch is reported: `ADXL355_ERR_RESTORE` (C/C++), `ResetVerificationError`
+  (Python, Node.js), `ErrResetVerify` (Go), `Error::ResetVerification` (Rust).
 - `ADXL355_ACT_EN_X/Y/Z` are bits 0/1/2; they were shifted up by one.
 - `adxl355.hpp` selects the exception-free API by itself on AVR and in builds
   without exceptions.
 - The self-test header comment no longer claims that a NULL config is accepted.
 
-The maintainer explicitly accepts publication without renewed
+## [0.1.0] - 2026-11-06
+
+Published under MIT. The maintainer explicitly accepts publication without renewed
 paired SPI/I2C physical acceptance. **Hardware behavior on the latest
 sensor-facing code is NOT VERIFIED:** the only accepted paired physical
 evidence belongs to the older alpha.3 source commit. A SemVer version is not
@@ -51,10 +64,6 @@ trusted-publishing requirements are still mandatory.
 - **Breaking (Go):** The minimum Go toolchain for the nested Go module is
   1.26, raised from 1.21 for the patched `x/sys` dependency; CI and release
   checks now use a supported Go 1.26 toolchain.
-
-- **Breaking (Python):** The Python package now requires Python 3.11 or later.
-  Python 3.10 reached end of life in October 2026; CI tests Python 3.11, 3.12,
-  3.13, 3.14 and 3.15.
 
 - **Breaking (Python metadata):** The public `adxl355.__version__` value and Python
   distribution version advance from `0.1.0a3` to `0.1.0` for this release.

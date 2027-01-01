@@ -1,7 +1,8 @@
 # Publishing Guide
 
-> **Current state (2027-01-01):** `0.1.0` is public on PyPI, npm, crates.io and
-> as `go/v0.1.0` (published 2026-11-06, without new paired physical HIL).
+> **Current state (2027-01-01):** `0.2.0` is the current release and the first
+> one under GPL-3.0-only. `0.1.0` (published 2026-11-06, MIT) stays public on
+> PyPI, npm, crates.io and as `go/v0.1.0`. Neither had new paired physical HIL.
 >
 > **Earlier prerelease (2026-08-02):** [`v0.1.0-alpha.3`](https://github.com/oaslananka/adxl355/releases/tag/v0.1.0-alpha.3)
 > is published as a GitHub prerelease from exact commit
@@ -20,10 +21,10 @@
 
 ## Hardware validation disclosure (maintainer-authorized release policy)
 
-**Current v0.1.0 sensor-facing code is NOT VERIFIED by new paired SPI/I2C
+**Current v0.2.0 sensor-facing code is NOT VERIFIED by new paired SPI/I2C
 physical HIL.** The prior alpha.3 reports cover an earlier exact commit and
 must not be represented as acceptance of this release. The maintainer
-explicitly authorized publishing v0.1.0 without requiring a new physical
+explicitly authorized publishing v0.2.0 without requiring a new physical
 fixture. This is a risk acceptance, not a hardware test result or certification.
 
 Daily CI, source review, dependencies, package dry-runs and release packaging
