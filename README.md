@@ -53,10 +53,10 @@ adapters and hardware-free regression tests.
 | **Python** | `pip install adxl355` | [PyPI](https://pypi.org/project/adxl355/) |
 | **Rust** | `cargo add adxl355-driver` | [crates.io](https://crates.io/crates/adxl355-driver) |
 | **Node.js** | `npm install @oaslananka/adxl355` | [npm](https://www.npmjs.com/package/@oaslananka/adxl355) |
-| **Go** | `go get github.com/oaslananka/adxl355/go@v0.3.0` | [Source tag](https://github.com/oaslananka/adxl355/tree/go/v0.3.0) |
+| **Go** | `go get github.com/oaslananka/adxl355/go@v0.3.1` | [Source tag](https://github.com/oaslananka/adxl355/tree/go/v0.3.1) |
 | **C / C++** | Build and install with CMake | [Source and releases](https://github.com/oaslananka/adxl355/releases) |
 
-The current release is `0.3.0`, which adds ESP32 and Arduino support. Releases
+The current release is `0.3.1`; `0.3.0` added ESP32 and Arduino support. Releases
 from `0.2.0` on are GPL-3.0-only; `0.1.0` and earlier releases stay under MIT. It did not have new paired SPI/I2C hardware
 acceptance; the physical evidence listed here comes from `0.1.0-alpha.3`.
 Current `main` may contain additional unreleased work; use tagged
@@ -225,7 +225,7 @@ outside that core is intentionally language-specific.
 | Go | Yes | No | No public method | No public method | No public method | Yes, `adxl355/linuxio` on Linux amd64/arm64 | Yes, `adxl355/linuxio` on Linux amd64/arm64 | No | Module/build and cross-build checks | Raspberry Pi 5 SPI and I2C bounded example passes |
 
 “User transport” means the driver exposes a bus contract but does not ship a
-Linux device adapter for that language. Release `0.3.0` is available as `adxl355` on PyPI, `adxl355-driver` on crates.io (imported as `adxl355`), and `@oaslananka/adxl355` on npm. The nested Go module is discoverable through its immutable `go/v0.3.0` tag. Current `main` may contain additional unreleased work beyond those immutable package artifacts.
+Linux device adapter for that language. Release `0.3.1` is available as `adxl355` on PyPI, `adxl355-driver` on crates.io (imported as `adxl355`), and `@oaslananka/adxl355` on npm. The nested Go module is discoverable through its immutable `go/v0.3.1` tag. Current `main` may contain additional unreleased work beyond those immutable package artifacts.
 
 </details>
 

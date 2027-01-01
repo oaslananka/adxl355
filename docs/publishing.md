@@ -1,6 +1,6 @@
 # Publishing Guide
 
-> **Current state (2027-01-02):** `0.3.0` is the current release. Releases from
+> **Current state (2027-01-02):** `0.3.1` is the current release. Releases from
 > `0.2.0` on are GPL-3.0-only. `0.1.0` (published 2026-11-06, MIT) stays public on
 > PyPI, npm, crates.io and as `go/v0.1.0`. Neither had new paired physical HIL.
 >
@@ -21,10 +21,10 @@
 
 ## Hardware validation disclosure (maintainer-authorized release policy)
 
-**Current v0.3.0 sensor-facing code is NOT VERIFIED by new paired SPI/I2C
+**Current v0.3.1 sensor-facing code is NOT VERIFIED by new paired SPI/I2C
 physical HIL.** The prior alpha.3 reports cover an earlier exact commit and
 must not be represented as acceptance of this release. The maintainer
-explicitly authorized publishing v0.3.0 without requiring a new physical
+explicitly authorized publishing v0.3.1 without requiring a new physical
 fixture. This is a risk acceptance, not a hardware test result or certification.
 
 Daily CI, source review, dependencies, package dry-runs and release packaging

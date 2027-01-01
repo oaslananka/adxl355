@@ -1,4 +1,4 @@
-version: "0.3.0"
+version: "0.3.1"
 description: ADXL355 accelerometer driver (C core, C++ headers) with an ESP-IDF SPI adapter
 url: https://github.com/oaslananka/adxl355
 repository: https://github.com/oaslananka/adxl355.git

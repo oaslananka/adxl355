@@ -16,7 +16,7 @@ class PackageMetadataTests(unittest.TestCase):
             project = tomllib.load(handle)["project"]
 
         self.assertEqual(project["name"], "adxl355")
-        self.assertEqual(project["version"], "0.3.0")
+        self.assertEqual(project["version"], "0.3.1")
         self.assertEqual(project["readme"], "README.md")
         self.assertEqual(project["license"], "GPL-3.0-only")
         self.assertEqual(
@@ -43,7 +43,7 @@ class PackageMetadataTests(unittest.TestCase):
 
         package = manifest["package"]
         self.assertEqual(package["name"], "adxl355-driver")
-        self.assertEqual(package["version"], "0.3.0")
+        self.assertEqual(package["version"], "0.3.1")
         self.assertEqual(manifest["lib"]["name"], "adxl355")
         self.assertEqual(package["repository"], "https://github.com/oaslananka/adxl355")
         self.assertEqual(package["homepage"], "https://github.com/oaslananka/adxl355")
@@ -62,7 +62,7 @@ class PackageMetadataTests(unittest.TestCase):
         self.assertEqual(package["name"], "@oaslananka/adxl355")
         self.assertEqual(lock["name"], "@oaslananka/adxl355")
         self.assertEqual(lock["packages"][""]["name"], "@oaslananka/adxl355")
-        self.assertEqual(package["version"], "0.3.0")
+        self.assertEqual(package["version"], "0.3.1")
         # Keep exact X.Y.Z dependency pins and lock agreement while
         # allowing a reviewed update of any line: the Node.js jobs run
         # the real test suite, so a new vitest major needs no edit here.
@@ -97,7 +97,7 @@ class PackageMetadataTests(unittest.TestCase):
     def test_go_submodule_tag_convention_is_documented(self) -> None:
         versioning = (REPO_ROOT / "docs/versioning.md").read_text()
         publishing = (REPO_ROOT / "docs/publishing.md").read_text()
-        self.assertIn("go/v0.3.0", versioning)
+        self.assertIn("go/v0.3.1", versioning)
         self.assertIn("go/v0.1.0-alpha.3", publishing)
         self.assertIn("module github.com/oaslananka/adxl355/go", versioning)
 

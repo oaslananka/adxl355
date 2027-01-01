@@ -58,7 +58,7 @@ the `0x1D` I2C fixture has passed in workflow run
 These are feature and fixture evidence. New paired SPI and I2C runs are
 required for sensor-affecting changes; software-only changes may reuse
 verified historical acceptance under the release `hil-policy` gate. The
-current `0.3.0` candidate still has hardware-affecting changes relative to
+current `0.3.1` candidate still has hardware-affecting changes relative to
 the accepted physical baseline, so the gate reports HIL REQUIRED. Do not
 present that state as a completed physical validation.
 
@@ -105,8 +105,8 @@ exception rules, immutable action updates, and trusted publishing policy.
 ## Version-mismatch fixture
 
 `scripts/tests/test_release_preflight.py` copies the maintained version files to
-a temporary fixture, intentionally changes `node/package.json` from `0.3.0`
-to `0.3.1`, and verifies that preflight fails with a path-specific mismatch. The
+a temporary fixture, intentionally changes `node/package.json` from `0.3.1`
+to `0.3.2`, and verifies that preflight fails with a path-specific mismatch. The
 fixture runs in normal CI and in the release preflight job.
 
 Run the release automation tests locally with:

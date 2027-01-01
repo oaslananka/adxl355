@@ -5,7 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.1] - Unreleased
+
+The first release that reaches the ESP Component Registry. No driver changes in
+any language.
+
+**Hardware behavior of this release is NOT VERIFIED:** no new paired SPI/I2C
+physical acceptance was run. One ESP32-S3 SPI smoke run, made before `0.3.0`,
+is recorded in [embedded/README.md](embedded/README.md#hardware-smoke-run), and
+the maintainer explicitly accepts publication on that basis.
 
 ### Added
 
@@ -13,7 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Registry with a trusted uploader. The component contains only the C core, the
   C++ header and the ESP-IDF adapter.
 
-## [0.3.0] - Unreleased
+### Changed
+
+- **Breaking (Python metadata):** `adxl355.__version__` is `0.3.1`.
+
+## [0.3.0] - 2027-01-02
 
 Adds ESP32 and Arduino support to the C core and C++ wrappers. The Python,
 Rust, Node.js and Go packages carry the new version number without driver
