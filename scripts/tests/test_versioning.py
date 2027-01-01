@@ -32,7 +32,7 @@ class VersioningTests(unittest.TestCase):
 
     def test_repository_version_file_is_current_release(self) -> None:
         version = load_version(REPO_ROOT)
-        self.assertEqual(version.semver, "0.3.0")
+        self.assertEqual(version.semver, "0.3.1")
 
     def test_sync_check_reports_manifest_drift(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
