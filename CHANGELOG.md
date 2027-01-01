@@ -5,7 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - Unreleased
+
+Adds ESP32 and Arduino support to the C core and C++ wrappers. The Python,
+Rust, Node.js and Go packages carry the new version number without driver
+changes.
+
+**Hardware behavior of this release is NOT VERIFIED:** no new paired SPI/I2C
+physical acceptance was run. One ESP32-S3 SPI smoke run of the new examples is
+recorded in [embedded/README.md](embedded/README.md#hardware-smoke-run), and the
+maintainer explicitly accepts publication on that basis.
 
 ### Added
 
@@ -16,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking (Python metadata):** `adxl355.__version__` is `0.3.0`.
 - The Arduino library name is now `ADXL355 C and CPP Driver`, because Arduino
   library names cannot contain `+`.
 
@@ -24,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The release workflow waits up to ten minutes for a registry to show a newly
   published version; 60 seconds was too short for npm.
 
-## [0.2.1] - Unreleased
+## [0.2.1] - 2027-01-02
 
 `v0.2.0` was tagged but **not published**: its release gate stopped on package
 size budgets and the npm file list, both outdated for the GPL license files.
