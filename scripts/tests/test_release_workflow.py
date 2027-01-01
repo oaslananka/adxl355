@@ -42,6 +42,24 @@ class ReleaseWorkflowTests(unittest.TestCase):
             interval = int(words[words.index("--interval-seconds") + 1])
             self.assertGreaterEqual((attempts - 1) * interval, 300, job_name)
 
+    def test_esp_component_upload_is_gated_pinned_and_token_free(self) -> None:
+        job = self.load_release()["jobs"]["publish-esp-component"]
+        self.assertIn("REGISTRY_PUBLISHING_ENABLED == 'true'", job["if"])
+        self.assertIn("vars.ESP_COMPONENT_NAMESPACE != ''", job["if"])
+        self.assertEqual(job["environment"], "release")
+        self.assertEqual(
+            job["permissions"], {"contents": "read", "id-token": "write"}
+        )
+        self.assertEqual(job["needs"], ["preflight", "release-bundle", "hil-policy"])
+        release_sha = "${{ needs.preflight.outputs.release_sha }}"
+        checkout, upload = job["steps"]
+        self.assertEqual(checkout["with"]["ref"], release_sha)
+        self.assertRegex(
+            upload["uses"], r"^espressif/upload-components-ci-action@[0-9a-f]{40}$"
+        )
+        self.assertEqual(upload["with"]["commit_sha"], release_sha)
+        self.assertNotIn("api_token", upload["with"])
+
     def test_placeholder_gate_is_removed(self) -> None:
         text = RELEASE_WORKFLOW.read_text()
         self.assertNotIn("assumes CI was green", text)

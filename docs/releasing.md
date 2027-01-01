@@ -88,8 +88,8 @@ Grype. A high severity or critical vulnerability blocks bundle creation even whe
 no upstream fix is available. It then creates a final compressed release bundle,
 records its SHA-256 digest, and uses GitHub OIDC to persist SLSA provenance and an
 SBOM attestation. Only that final job receives `attestations` and
-`artifact-metadata` write permissions. The three optional registry jobs separately
-receive only `contents: read` and `id-token: write`, run on GitHub-hosted runners,
+`artifact-metadata` write permissions. The optional registry jobs (PyPI, npm, crates.io and
+the ESP Component Registry) separately receive only `contents: read` and `id-token: write`, run on GitHub-hosted runners,
 and are protected by the `release` environment.
 
 Verify a downloaded final bundle with:

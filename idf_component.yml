@@ -3,5 +3,19 @@ description: ADXL355 accelerometer driver (C core, C++ headers) with an ESP-IDF 
 url: https://github.com/oaslananka/adxl355
 repository: https://github.com/oaslananka/adxl355.git
 license: GPL-3.0-only
+files:
+  include:
+    - "CHANGELOG.md"
+    - "CMakeLists.txt"
+    - "COPYRIGHT"
+    - "LICENSE"
+    - "LICENSING.md"
+    - "README.md"
+    - "c/include/**/*"
+    - "c/src/**/*"
+    - "cpp/include/**/*"
+    - "embedded/esp-idf/**/*"
+  exclude:
+    - "**/*"
 dependencies:
   idf: ">=5.3"

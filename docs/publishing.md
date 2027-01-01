@@ -151,9 +151,26 @@ The crate README links to the repository, changelog, security policy, and licens
 Verify the first release at `https://crates.io/crates/adxl355-driver` and confirm
 `docs.rs` builds the intended public surface.
 
+### ESP Component Registry: `adxl355`
+
+The `publish-esp-component` job uploads the ESP-IDF component (C core, C++ header
+and SPI adapter only, see `files` in `idf_component.yml`) with
+`espressif/upload-components-ci-action` and GitHub OIDC. No API token is stored.
+
+The maintainer performs these steps once at `https://components.espressif.com`:
+
+1. sign in with GitHub and open **Permissions** from the user menu;
+2. select the namespace, create the component `adxl355` with **+**, and open it;
+3. add a **Trusted Uploader** with Repository `oaslananka/adxl355`, Workflow
+   `release.yml`, Environment `release`, and no branch;
+4. set the repository variable `ESP_COMPONENT_NAMESPACE` to that namespace.
+
+Until the variable is set the job is skipped. The upload uses the tagged source
+and starts with the first tag that contains the job; `0.3.0` is not uploaded.
+
 ## Enabling publication
 
-Enable the repository variable only after all three registry-side prerequisites
+Enable the repository variable only after all three package registry prerequisites
 are satisfied:
 
 ```text
