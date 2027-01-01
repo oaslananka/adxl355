@@ -273,7 +273,8 @@ PLATFORMIO_CORE_DIR="${TMPDIR:-/tmp}/adxl355-platformio" pio run -d embedded/pla
 sketch with the pinned `espressif32` platform. `esp-idf` builds
 `examples/esp_idf_basic_read` with ESP-IDF 5.5.7 (ESP32-S3 and ESP32) and 6.1.1
 (ESP32-S3). The C tests build the ESP-IDF SPI adapter against stand-in headers.
-These are compile and mock evidence, not physical HIL.
+These are compile and mock evidence, not physical HIL. The one manual ESP32-S3
+run is recorded in [embedded/README.md](../embedded/README.md).
 
 ## Required CI Quality Gates
 
