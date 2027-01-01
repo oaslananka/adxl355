@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- ESP32 support: an ESP-IDF component with a `spi_master` adapter
+  (`adxl355/adxl355_esp_idf.h`) and an example.
+- Arduino 1.5 library layout (`src/`, `examples/BasicRead`) and a PlatformIO
+  ESP32-S3 fixture.
+
+### Changed
+
+- The Arduino library name is now `ADXL355 C and CPP Driver`, because Arduino
+  library names cannot contain `+`.
+
+### Fixed
+
+- The release workflow waits up to ten minutes for a registry to show a newly
+  published version; 60 seconds was too short for npm.
+
 ## [0.2.1] - Unreleased
 
 `v0.2.0` was tagged but **not published**: its release gate stopped on package

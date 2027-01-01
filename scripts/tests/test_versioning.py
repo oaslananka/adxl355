@@ -52,6 +52,7 @@ class VersioningTests(unittest.TestCase):
                 "spec/test_vectors.json",
                 "library.json",
                 "library.properties",
+                "idf_component.yml",
             ):
                 source = REPO_ROOT / relative
                 target = root / relative
@@ -89,6 +90,7 @@ class VersioningTests(unittest.TestCase):
                 "spec/test_vectors.json",
                 "library.json",
                 "library.properties",
+                "idf_component.yml",
             ):
                 source = REPO_ROOT / relative
                 target = root / relative

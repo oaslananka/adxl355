@@ -26,6 +26,7 @@ VERSION_HEADER_PATH = "c/include/adxl355/adxl355_version.h"
 CHANGELOG_PATH = "CHANGELOG.md"
 PLATFORMIO_MANIFEST_PATH = "library.json"
 ARDUINO_MANIFEST_PATH = "library.properties"
+ESP_IDF_MANIFEST_PATH = "idf_component.yml"
 
 
 SEMVER = re.compile(
@@ -128,6 +129,7 @@ def _current_values(root: Path) -> dict[str, str]:
     runtime = (root / PYTHON_RUNTIME_PATH).read_text()
     changelog = (root / CHANGELOG_PATH).read_text()
     arduino_manifest = (root / ARDUINO_MANIFEST_PATH).read_text()
+    esp_idf_manifest = (root / ESP_IDF_MANIFEST_PATH).read_text()
 
     def require(text: str, pattern: str, label: str) -> str:
         match = re.search(pattern, text, flags=re.MULTILINE)
@@ -177,6 +179,11 @@ def _current_values(root: Path) -> dict[str, str]:
             r"^version=([^\s]+)$",
             "Arduino library version",
         ),
+        ESP_IDF_MANIFEST_PATH: require(
+            esp_idf_manifest,
+            r'^version: "([^"]+)"$',
+            "ESP-IDF component version",
+        ),
         "CHANGELOG.md Unreleased": require(
             changelog,
             r"^## \[([^\]]+)\] - Unreleased$",
@@ -201,6 +208,7 @@ def _expected_values(version: VersionSet) -> dict[str, str]:
         VECTOR_SPEC_PATH: version.semver,
         PLATFORMIO_MANIFEST_PATH: version.semver,
         ARDUINO_MANIFEST_PATH: version.semver,
+        ESP_IDF_MANIFEST_PATH: version.semver,
         "CHANGELOG.md Unreleased": version.semver,
     }
 
@@ -311,6 +319,16 @@ def _write_versions(root: Path, version: VersionSet) -> None:
             r"^(version=)[^\s]+$",
             rf"\g<1>{version.semver}",
             str(arduino),
+        )
+    )
+
+    esp_idf = root / ESP_IDF_MANIFEST_PATH
+    esp_idf.write_text(
+        _replace_once(
+            esp_idf.read_text(),
+            r'^(version: )"[^"]+"$',
+            rf'\g<1>"{version.semver}"',
+            str(esp_idf),
         )
     )
 
