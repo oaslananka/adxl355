@@ -69,7 +69,6 @@ from adxl355.types import (
     SelfTestThresholds,
 )
 
-
 _NVM_SHADOW_REG = 0x50
 _NVM_SHADOW_LENGTH = 5
 _RESET_ATTEMPTS = 5

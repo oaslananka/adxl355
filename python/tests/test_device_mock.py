@@ -5,11 +5,11 @@ import pytest
 from adxl355 import ADXL355, PowerMode, Range
 from adxl355.constants import RESET_CODE
 from adxl355.errors import (
-    ResetVerificationError,
     BusError,
     DataNotReadyError,
     DeviceNotFoundError,
     InvalidConfigurationError,
+    ResetVerificationError,
 )
 from adxl355.registers import Register
 from adxl355.testing import MockTransport
