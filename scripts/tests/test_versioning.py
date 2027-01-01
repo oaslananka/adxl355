@@ -30,9 +30,9 @@ class VersioningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "supported prerelease"):
             VersionSet.parse("1.2.3-preview.1")
 
-    def test_repository_version_file_is_initial_stable_release(self) -> None:
+    def test_repository_version_file_is_current_release(self) -> None:
         version = load_version(REPO_ROOT)
-        self.assertEqual(version.semver, "0.1.0")
+        self.assertEqual(version.semver, "0.2.0")
 
     def test_sync_check_reports_manifest_drift(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

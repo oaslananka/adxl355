@@ -59,7 +59,7 @@ class ReleasePreflightTests(unittest.TestCase):
 
     def test_current_fixture_matches_stable_release_version(self) -> None:
         root = self.make_fixture()
-        release = parse_release_tag("v0.1.0")
+        release = parse_release_tag("v0.2.0")
         errors = validate_versions(release, collect_version_sources(root))
         self.assertEqual(errors, [])
 
@@ -67,28 +67,28 @@ class ReleasePreflightTests(unittest.TestCase):
         root = self.make_fixture()
         package_path = root / "node/package.json"
         package = json.loads(package_path.read_text())
-        package["version"] = "0.1.1"
+        package["version"] = "0.2.1"
         package_path.write_text(json.dumps(package, indent=2) + "\n")
 
-        release = parse_release_tag("v0.1.0")
+        release = parse_release_tag("v0.2.0")
         errors = validate_versions(release, collect_version_sources(root))
 
         self.assertTrue(
-            any("node/package.json" in error and "0.1.1" in error for error in errors)
+            any("node/package.json" in error and "0.2.1" in error for error in errors)
         )
 
     def test_python_stable_version_rejects_prerelease_metadata(self) -> None:
         root = self.make_fixture()
         path = root / "python/pyproject.toml"
         path.write_text(
-            path.read_text().replace('version = "0.1.0"', 'version = "0.1.0a4"')
+            path.read_text().replace('version = "0.2.0"', 'version = "0.2.0a4"')
         )
 
-        release = parse_release_tag("v0.1.0")
+        release = parse_release_tag("v0.2.0")
         errors = validate_versions(release, collect_version_sources(root))
         self.assertTrue(
             any(
-                "python/pyproject.toml" in error and "0.1.0" in error
+                "python/pyproject.toml" in error and "0.2.0" in error
                 for error in errors
             )
         )

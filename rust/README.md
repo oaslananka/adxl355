@@ -22,10 +22,10 @@ cross-language verification details.
 
 ```toml
 [dependencies]
-adxl355 = { package = "adxl355-driver", version = "0.1.0", default-features = false }
+adxl355 = { package = "adxl355-driver", version = "0.2.0", default-features = false }
 
 # Optional embedded-hal SPI/I2C adapters:
-# adxl355 = { package = "adxl355-driver", version = "0.1.0", features = ["hal"] }
+# adxl355 = { package = "adxl355-driver", version = "0.2.0", features = ["hal"] }
 ```
 
 ## Quick start
