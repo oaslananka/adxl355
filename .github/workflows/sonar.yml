@@ -138,6 +138,34 @@ jobs:
           print(f"wrote {len(unique)} compilation commands to {output}")
           PY
 
+      - name: Generate C coverage
+        env:
+          CTEST_OUTPUT_ON_FAILURE: "1"
+        run: |
+          cmake -S c -B sonar-build/c-coverage \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="--coverage -O0" \
+            -DCMAKE_EXE_LINKER_FLAGS=--coverage \
+            -DADXL355_BUILD_TESTS=ON
+          cmake --build sonar-build/c-coverage --parallel 2
+          ctest --test-dir sonar-build/c-coverage
+          mkdir -p sonar-build/gcov
+          cd sonar-build/gcov
+          find ../c-coverage -name '*.gcda' -exec gcov --preserve-paths {} +
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: node/package-lock.json
+
+      - name: Generate Node.js coverage
+        working-directory: node
+        run: |
+          npm ci --ignore-scripts
+          npm test -- --coverage
+
       - name: Generate Python coverage
         run: |
           mkdir -p sonar-build
